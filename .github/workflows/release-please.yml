@@ -1,0 +1,36 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+# Не отменяем начатый запуск: release-please должен довести release-PR или релиз до конца
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # ветка release-PR, теги и GitHub Release
+      pull-requests: write # release-PR
+      issues: write # метки autorelease: pending / tagged
+      actions: write # workflow_dispatch для check.yml
+    steps:
+      # Конфигурация — release-please-config.json и .release-please-manifest.json в корне
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+
+      # Пуш от GITHUB_TOKEN не запускает check.yml, а workflow_dispatch — запускает.
+      # prs_created = true, когда release-PR создан или обновлён (изменился changelog)
+      - name: Проверки на ветке release-PR
+        if: steps.release.outputs.prs_created == 'true'
+        # Ветку берём из JSON в shell: fromJSON в env падает на пустом выходе pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.release.outputs.pr }}
+        run: gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref "$(jq -r .headBranchName <<<"$PR")"

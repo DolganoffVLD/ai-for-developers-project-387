@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "import", "vitest"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    // Новый JSX-runtime (tsconfig "jsx": "react-jsx") не требует импорта React.
+    "react/react-in-jsx-scope": "off",
+    // Импорты ради побочного эффекта: стили Mantine и матчеры jest-dom.
+    "import/no-unassigned-import": [
+      "warn",
+      { "allow": ["**/*.css", "@testing-library/jest-dom/vitest"] }
+    ]
+  },
+  "ignorePatterns": ["src/api/gen", "dist"]
+}

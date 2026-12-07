@@ -1,0 +1,7 @@
+.git
+**/node_modules
+bin
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+backend/internal/web/dist

@@ -1,0 +1,14 @@
+node_modules/
+bin/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+.env
+# База SQLite по умолчанию (DATABASE_PATH)
+data/
+# Снимки и скриншоты Playwright MCP
+.playwright-mcp/
+# Кэш проверки типов TypeScript (tsc -b)
+*.tsbuildinfo

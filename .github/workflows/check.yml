@@ -1,0 +1,39 @@
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  # govulncheck и betterleaks зависят от внешних баз — прогон раз в неделю без изменений в коде
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # mise install ставит инструменты, npm-зависимости и браузер Playwright (задача setup)
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Системные зависимости браузера для e2e
+        run: npm exec -w frontend -- playwright install-deps chromium
+
+      - name: Все проверки
+        run: mise run check
+
+      - name: Формат коммитов ветки
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        run: npx --no -- commitlint --from origin/main --to HEAD --verbose

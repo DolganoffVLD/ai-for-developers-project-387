@@ -1,0 +1,18 @@
+[global]
+# Служебный файл из шаблона Хекслета — не форматируем.
+# CHANGELOG.md генерирует release-please и перезаписывает при каждом обновлении
+# release-PR: две пустые строки после заголовка версии (MD012) и длинные строки
+# со ссылками на коммиты (MD013) не исправить. Исключение согласовано с владельцем.
+exclude = [".github/workflows/README.md", "CHANGELOG.md"]
+
+[MD013]
+# Абзацы переносятся автоматически (rumdl fmt / pre-commit)
+reflow = true
+
+[MD033]
+# <details>/<summary> — блок автотестов из шаблона Хекслета в README.md
+allowed-elements = ["details", "summary"]
+
+[per-file-ignores]
+# Длинные команды gh в inline-коде нельзя перенести без поломки
+"docs/agents/issue-tracker.md" = ["MD013"]

@@ -1,0 +1,85 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// При заданном dir маски файлов считаются от этого каталога
+local frontendSources = List("**/*.ts", "**/*.tsx")
+
+// Быстрые проверки: в pre-commit — по изменённым файлам, в check — по всему проекту
+local linters = new Mapping<String, Step> {
+  ["typos"] = Builtins.typos
+  ["rumdl"] = Builtins.rumdl
+  ["rumdl-format"] = Builtins.rumdl_format
+  ["jactionlint"] = Builtins.jactionlint
+  ["agnix"] {
+    glob = List("AGENTS.md", "CLAUDE.md", "docs/agents/**", ".claude/**")
+    check = "agnix --strict ."
+  }
+  ["vacuum"] = Builtins.vacuum
+  ["hadolint"] = Builtins.hadolint
+  ["golangci-lint"] = Builtins.golangci_lint
+  ["oxlint"] {
+    glob = frontendSources
+    dir = "frontend"
+    check = "npx --no -- oxlint --deny-warnings --no-error-on-unmatched-pattern {{files}}"
+    fix = "npx --no -- oxlint --deny-warnings --no-error-on-unmatched-pattern --fix {{files}}"
+  }
+  ["oxfmt"] {
+    glob = List("**/*.ts", "**/*.tsx", "**/*.json", "**/*.html")
+    dir = "frontend"
+    check = "npx --no -- oxfmt --check --no-error-on-unmatched-pattern {{files}}"
+    fix = "npx --no -- oxfmt --no-error-on-unmatched-pattern {{files}}"
+  }
+}
+
+// Проверки всего проекта: медленнее, поэтому не в pre-commit
+local projectChecks = new Mapping<String, Step> {
+  ["tsc"] {
+    glob = frontendSources
+    dir = "frontend"
+    check = "npm run --silent typecheck"
+  }
+  ["knip"] {
+    glob = List("package.json", "frontend/**")
+    check = "npx --no -- knip"
+  }
+  ["govulncheck"] {
+    glob = List("**/*.go", "go.mod", "go.sum")
+    dir = "backend"
+    check = "govulncheck ./..."
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps {
+      ...linters
+      ["betterleaks"] = (Builtins.betterleaks) { scan = "staged" }
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        check = "npx --no -- commitlint --edit {{commit_msg_file}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ...linters
+      ...projectChecks
+    }
+  }
+  ["check"] {
+    steps {
+      ...linters
+      ...projectChecks
+      ["betterleaks"] = Builtins.betterleaks
+    }
+  }
+  ["fix"] {
+    fix = true
+    steps = linters
+  }
+}
