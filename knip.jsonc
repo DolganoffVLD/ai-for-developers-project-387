@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Используются из api/main.tsp (import) и api/tspconfig.yaml (emit) — Knip эти файлы не читает.
+  "ignoreDependencies": ["@typespec/http", "@typespec/json-schema", "@typespec/openapi3"],
+  // SDK сгенерирован целиком, вместе с функциями и типами, которые фронтенду не нужны.
+  "ignore": ["frontend/src/api/gen/**"]
+}

@@ -1,0 +1,129 @@
+[settings]
+# daemons — экспериментальная функция mise
+experimental = true
+
+[tools]
+node = "26.14.0"
+go = "1.27.4"
+"go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen" = "2.9.0"
+golangci-lint = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+sqlc = "1.31.1"
+vacuum = "0.43.0"
+watchexec = "2.8.0"
+pitchfork = "2.36.0"
+hk = "2.15.0"
+betterleaks = "1.10.1"
+typos = "1.53.0"
+rumdl = "0.3.10"
+jactionlint = "2.7.0"
+shellcheck = "0.11.0"
+hadolint = "2.15.1"
+"github:agent-sh/agnix" = "0.62.1"
+
+# Значения по умолчанию; .env (см. .env.example) их перекрывает, а без него всё
+# работает как есть — в том числе в CI.
+[env]
+PORT = "8080"
+VITE_PORT = "5173"
+DATABASE_PATH = "data/app.db"
+_.file = ".env"
+
+[hooks]
+postinstall = { task = "setup" }
+
+[tasks.setup]
+description = "npm-зависимости, браузер для e2e и git-хуки"
+run = [
+  "npm ci",
+  "npm exec -w frontend -- playwright install chromium",
+  "hk install --mise",
+]
+
+# --- Локальный запуск ---
+
+[daemons.backend]
+run = "mise watch --restart backend:serve"
+# ready_port не умеет брать порт из переменных окружения, поэтому проверяем командой.
+ready_cmd = "curl -sf http://127.0.0.1:$PORT/api/health"
+
+[daemons.frontend]
+run = "npm run dev -w frontend -- --host 127.0.0.1"
+ready_cmd = "curl -sf http://127.0.0.1:$VITE_PORT/"
+depends = ["backend"]
+
+[tasks.dev]
+description = "Запустить бэкенд и фронтенд в фоне (порты из PORT и VITE_PORT)"
+run = ["mise daemons start backend frontend", "mise daemons urls"]
+
+[tasks."dev:stop"]
+description = "Остановить локальный запуск"
+run = "mise daemons stop backend frontend"
+
+[tasks."backend:serve"]
+description = "Go-сервер на порту PORT (перезапускается при изменении .go)"
+dir = "backend"
+sources = ["**/*.go", "go.mod"]
+run = "go run ./cmd/server"
+
+# --- Сборка и генерация ---
+
+[tasks.gen]
+description = "Сгенерировать OpenAPI, Go-сервер и TS-клиент из api/main.tsp, запросы к базе — sqlc"
+run = [
+  "npm run gen:api",
+  "cd backend && go generate ./...",
+  "npm run gen -w frontend",
+]
+
+[tasks."gen:check"]
+description = "Сгенерированный код совпадает с контрактом"
+# Сравниваем файлы до и после генерации, а не с индексом git: так проверка
+# не падает локально на ещё не добавленных в индекс изменениях контракта.
+run = """
+# Каталог SDK сравниваем целиком: имена файлов и содержимое.
+files="api/openapi.yaml backend/internal/api/api.gen.go backend/internal/db/*.gen.go frontend/src/api/gen"
+snapshot() { find $files -type f | sort | while read -r f; do echo "$f"; cat "$f"; done | shasum; }
+before=$(snapshot)
+mise run gen
+if [ "$(snapshot)" != "$before" ]; then
+  echo "Сгенерированный код не совпадал с api/main.tsp — mise run gen его обновил:" >&2
+  git diff --stat -- $files >&2
+  exit 1
+fi
+"""
+
+[tasks.build]
+description = "Собрать SPA и бинарник bin/server со встроенным SPA"
+run = [
+  "npm run build -w frontend",
+  "find backend/internal/web/dist -mindepth 1 ! -name .gitkeep -delete",
+  "cp -R frontend/dist/. backend/internal/web/dist/",
+  "cd backend && go build -o ../bin/server ./cmd/server",
+]
+
+# --- Проверки ---
+
+[tasks.lint]
+description = "Все линтеры, форматтеры и проверка типов"
+run = "hk check --all"
+
+[tasks.test]
+description = "Юнит- и интеграционные тесты (Go и vitest)"
+run = ["cd backend && go test ./...", "npm test -w frontend"]
+
+[tasks.e2e]
+description = "E2E-тесты Playwright на собранном приложении"
+run = [{ task = "build" }, "npm run e2e -w frontend"]
+
+[tasks.check]
+description = "Все проверки проекта (то же запускает CI)"
+run = [{ task = "gen:check" }, { task = "lint" }, { task = "test" }, { task = "e2e" }]
+
+[tasks.fix]
+description = "Безопасные автоисправления"
+run = "hk fix --all"
+
+[tasks.mock]
+description = "Мок API по контракту (Prism) на :4010"
+run = "npm run mock"

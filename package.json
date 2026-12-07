@@ -1,0 +1,21 @@
+{
+  "name": "ai-for-developers-project-387",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "gen:api": "tsp compile api",
+    "mock": "prism mock api/openapi.yaml"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@stoplight/prism-cli": "5.16.0",
+    "@typespec/compiler": "1.18.0",
+    "@typespec/http": "1.18.0",
+    "@typespec/json-schema": "1.18.0",
+    "@typespec/openapi3": "1.18.0"
+  }
+}

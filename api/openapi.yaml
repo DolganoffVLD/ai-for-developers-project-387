@@ -1,0 +1,600 @@
+openapi: 3.0.0
+info:
+  title: Календарь звонков
+  description: 'API сервиса записи на встречи: владелец открывает время, гость записывается на свободный слот.'
+  version: 0.0.0
+tags:
+  - name: health
+  - name: owner
+  - name: event-types
+  - name: bookings
+paths:
+  /api/bookings:
+    post:
+      operationId: createBooking
+      description: |-
+        Записаться на слот. Подтверждения владельцем нет: бронирование принимается сразу.
+        Проверки по порядку: форма запроса — поля по схеме (422) → тип существует (404) →
+        имя не из одних пробелов (422, поле `guestName`) и старт допустим — на сетке, в рабочий день,
+        внутри рабочих часов и окна, позже текущего момента (422, поле `start`) →
+        время не пересекается с другими бронированиями (409).
+      parameters: []
+      responses:
+        '201':
+          description: Ответ 201 с созданным ресурсом.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: 1
+                eventType:
+                  id: consultation
+                  title: Консультация
+                  description: Разберём ваш вопрос за час
+                  durationMinutes: 60
+                start: '2026-12-07T07:00:00Z'
+                end: '2026-12-07T08:00:00Z'
+                guestName: Анна Смирнова
+                guestEmail: anna@example.com
+        '404':
+          description: Запрошенного ресурса нет.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+              example:
+                message: Тип встречи не найден
+        '409':
+          description: 'Запрос противоречит уже сохранённым данным: занят id типа встречи или время.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+              example:
+                message: Это время уже занято. Выберите другой слот
+        '422':
+          description: 'Запрос не прошёл проверку: список ошибок по полям.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                errors:
+                  - field: start
+                    message: Это время недоступно для записи
+      tags:
+        - bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            examples:
+              example0:
+                value:
+                  eventTypeId: missing
+                  start: '2026-12-07T07:00:00Z'
+                  guestName: Пётр Иванов
+                  guestEmail: petr@example.com
+              example1:
+                value:
+                  eventTypeId: consultation
+                  start: '2026-12-05T07:00:00Z'
+                  guestName: Пётр Иванов
+                  guestEmail: petr@example.com
+              example2:
+                value:
+                  eventTypeId: consultation
+                  start: '2026-12-07T07:30:00Z'
+                  guestName: Пётр Иванов
+                  guestEmail: petr@example.com
+              example3:
+                value:
+                  eventTypeId: consultation
+                  start: '2026-12-07T07:00:00Z'
+                  guestName: Анна Смирнова
+                  guestEmail: anna@example.com
+        description: Выбранный слот и данные гостя.
+  /api/bookings/upcoming:
+    get:
+      operationId: listUpcomingBookings
+      description: 'Предстоящие встречи для админки: бронирования всех типов, которые ещё не закончились, по возрастанию начала.'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+              example:
+                - id: 1
+                  eventType:
+                    id: consultation
+                    title: Консультация
+                    description: Разберём ваш вопрос за час
+                    durationMinutes: 60
+                  start: '2026-12-07T07:00:00Z'
+                  end: '2026-12-07T08:00:00Z'
+                  guestName: Анна Смирнова
+                  guestEmail: anna@example.com
+                - id: 2
+                  eventType:
+                    id: intro
+                    title: Знакомство
+                    description: Короткий звонок, чтобы познакомиться
+                    durationMinutes: 15
+                  start: '2026-12-07T08:00:00Z'
+                  end: '2026-12-07T08:15:00Z'
+                  guestName: Пётр Иванов
+                  guestEmail: petr@example.com
+      tags:
+        - bookings
+  /api/event-types:
+    get:
+      operationId: listEventTypes
+      description: Все типы встреч владельца — для гостя и для админки.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventType'
+              example:
+                - id: intro
+                  title: Знакомство
+                  description: Короткий звонок, чтобы познакомиться
+                  durationMinutes: 15
+                - id: consultation
+                  title: Консультация
+                  description: Разберём ваш вопрос за час
+                  durationMinutes: 60
+      tags:
+        - event-types
+    post:
+      operationId: createEventType
+      description: Создать тип встречи.
+      parameters: []
+      responses:
+        '201':
+          description: Ответ 201 с созданным ресурсом.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+              example:
+                id: consultation
+                title: Консультация
+                description: Разберём ваш вопрос за час
+                durationMinutes: 60
+        '409':
+          description: 'Запрос противоречит уже сохранённым данным: занят id типа встречи или время.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+              example:
+                field: id
+                message: Тип встречи с таким id уже есть
+        '422':
+          description: 'Запрос не прошёл проверку: список ошибок по полям.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                errors:
+                  - field: durationMinutes
+                    message: 'Длительность: от 15 до 540 минут, кратно 15'
+      tags:
+        - event-types
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventType'
+            examples:
+              example0:
+                value:
+                  id: consultation
+                  title: Консультация
+                  durationMinutes: 60
+              example1:
+                value:
+                  id: consultation
+                  title: Консультация
+                  description: Разберём ваш вопрос за час
+                  durationMinutes: 60
+        description: Новый тип встречи.
+  /api/event-types/{id}:
+    get:
+      operationId: getEventType
+      description: Тип встречи по id.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'Id типа встречи. Любая строка: неизвестный id — 404.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+              example:
+                id: consultation
+                title: Консультация
+                description: Разберём ваш вопрос за час
+                durationMinutes: 60
+        '404':
+          description: Запрошенного ресурса нет.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+              example:
+                message: Тип встречи не найден
+      tags:
+        - event-types
+  /api/event-types/{id}/slots:
+    get:
+      operationId: listSlots
+      description: |-
+        Свободные слоты типа встречи в окне записи на текущий момент, по возрастанию начала.
+        Старты идут по сетке рабочего дня, начало строго позже текущего момента,
+        слоты не пересекаются с бронированиями любого типа. По дням слоты группирует клиент.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 'Id типа встречи. Любая строка: неизвестный id — 404.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Slot'
+              example:
+                - start: '2026-12-07T06:00:00Z'
+                  end: '2026-12-07T07:00:00Z'
+                - start: '2026-12-07T08:00:00Z'
+                  end: '2026-12-07T09:00:00Z'
+                - start: '2026-12-07T08:30:00Z'
+                  end: '2026-12-07T09:30:00Z'
+        '404':
+          description: Запрошенного ресурса нет.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+              example:
+                message: Тип встречи не найден
+      tags:
+        - event-types
+  /api/health:
+    get:
+      operationId: getHealth
+      description: Проверка, что сервер запущен.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+      tags:
+        - health
+  /api/owner:
+    get:
+      operationId: getOwner
+      description: 'Профиль владельца: имя, часовой пояс и правила записи.'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Owner'
+              example:
+                name: Владелец календаря
+                timeZone: Europe/Moscow
+                workDays:
+                  - monday
+                  - tuesday
+                  - wednesday
+                  - thursday
+                  - friday
+                workDayStart: '09:00'
+                workDayEnd: '18:00'
+                slotStepMinutes: 30
+                bookingWindowDays: 14
+      tags:
+        - owner
+components:
+  schemas:
+    Booking:
+      type: object
+      required:
+        - id
+        - eventType
+        - start
+        - end
+        - guestName
+        - guestEmail
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Идентификатор бронирования.
+          example: 1
+        eventType:
+          allOf:
+            - $ref: '#/components/schemas/EventType'
+          description: Тип встречи, на который записан гость.
+          example:
+            id: consultation
+            title: Консультация
+            description: Разберём ваш вопрос за час
+            durationMinutes: 60
+        start:
+          type: string
+          format: date-time
+          description: Начало, RFC 3339 в UTC.
+          example: '2026-12-07T07:00:00Z'
+        end:
+          type: string
+          format: date-time
+          description: 'Конец: начало плюс длительность типа на момент записи.'
+          example: '2026-12-07T08:00:00Z'
+        guestName:
+          type: string
+          description: Имя гостя.
+          example: Анна Смирнова
+        guestEmail:
+          type: string
+          description: Почта гостя в нижнем регистре.
+          example: anna@example.com
+      description: 'Бронирование: принятая запись гостя на слот.'
+    ConflictError:
+      type: object
+      required:
+        - message
+      properties:
+        field:
+          type: string
+          description: Поле, к которому относится конфликт; нет, если конфликт не про одно поле (занятое время).
+          example: id
+        message:
+          type: string
+          description: Сообщение для показа.
+          example: Тип встречи с таким id уже есть
+      description: 'Запрос противоречит уже сохранённым данным: занят id типа встречи или время.'
+    CreateBookingRequest:
+      type: object
+      required:
+        - eventTypeId
+        - start
+        - guestName
+        - guestEmail
+      properties:
+        eventTypeId:
+          type: string
+          description: Id типа встречи.
+          example: consultation
+        start:
+          type: string
+          format: date-time
+          description: Начало выбранного слота, RFC 3339; конец сервер вычисляет по длительности типа.
+          example: '2026-12-07T07:00:00Z'
+        guestName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Имя гостя; пробелы по краям обрезаются.
+          example: Анна Смирнова
+        guestEmail:
+          type: string
+          maxLength: 254
+          format: email
+          description: Почта гостя; хранится в нижнем регистре.
+          example: anna@example.com
+      description: Данные гостя для записи на слот.
+    DayOfWeek:
+      type: string
+      enum:
+        - monday
+        - tuesday
+        - wednesday
+        - thursday
+        - friday
+        - saturday
+        - sunday
+      description: День недели.
+    EventType:
+      type: object
+      required:
+        - id
+        - title
+        - durationMinutes
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/EventTypeId'
+          description: Id, который задаёт владелец; уникален и не меняется. Последняя часть адреса страницы записи `/book/<id>`.
+          example: consultation
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Название; пробелы по краям обрезаются.
+          example: Консультация
+        description:
+          type: string
+          maxLength: 1000
+          description: Описание; необязательно.
+          example: Разберём ваш вопрос за час
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 540
+          multipleOf: 15
+          description: 'Длительность в минутах: от 15 до 540, кратно 15.'
+          example: 60
+      description: 'Тип встречи: шаблон с названием, описанием и длительностью.'
+    EventTypeId:
+      type: string
+      pattern: ^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$
+      description: 'Id типа встречи: 3–50 символов, латиница в нижнем регистре, цифры и дефис не по краям.'
+      example: consultation
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          description: Имя поля запроса, например `durationMinutes`.
+          example: durationMinutes
+        message:
+          type: string
+          description: Что не так, по-русски — для показа под полем.
+          example: 'Длительность: от 15 до 540 минут, кратно 15'
+      description: Ошибка в одном поле запроса.
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+          description: Сервер запущен и отвечает.
+          example: ok
+      description: Состояние сервера.
+      example:
+        status: ok
+    NotFoundError:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Сообщение для показа.
+          example: Тип встречи не найден
+      description: Запрошенного ресурса нет.
+    Owner:
+      type: object
+      required:
+        - name
+        - timeZone
+        - workDays
+        - workDayStart
+        - workDayEnd
+        - slotStepMinutes
+        - bookingWindowDays
+      properties:
+        name:
+          type: string
+          description: Имя, которое видит гость.
+          example: Владелец календаря
+        timeZone:
+          type: string
+          description: Часовой пояс владельца по базе IANA; в нём заданы рабочие часы и показывается время.
+          example: Europe/Moscow
+        workDays:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayOfWeek'
+          description: Рабочие дни.
+          example:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+        workDayStart:
+          allOf:
+            - $ref: '#/components/schemas/TimeOfDay'
+          description: Начало рабочего дня, `ЧЧ:ММ`; от него идёт сетка стартов.
+          example: '09:00'
+        workDayEnd:
+          allOf:
+            - $ref: '#/components/schemas/TimeOfDay'
+          description: Конец рабочего дня, `ЧЧ:ММ`; слот должен закончиться не позже.
+          example: '18:00'
+        slotStepMinutes:
+          type: integer
+          format: int32
+          description: Шаг стартов слотов в минутах, общий для всех типов встреч.
+          example: 30
+        bookingWindowDays:
+          type: integer
+          format: int32
+          description: Окно записи в календарных днях, начиная с сегодняшнего.
+          example: 14
+      description: 'Владелец календаря: один заранее заданный профиль и его доступность. Меняется только в коде.'
+    Slot:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: Начало, RFC 3339 в UTC.
+          example: '2026-12-07T06:00:00Z'
+        end:
+          type: string
+          format: date-time
+          description: 'Конец: начало плюс длительность типа встречи.'
+          example: '2026-12-07T07:00:00Z'
+      description: 'Свободный слот: полуинтервал `[start, end)`.'
+    TimeOfDay:
+      type: string
+      pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+      description: Время суток `ЧЧ:ММ` в часовом поясе владельца.
+      example: '09:00'
+    ValidationError:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+          description: Ошибки по полям.
+          example:
+            - field: durationMinutes
+              message: 'Длительность: от 15 до 540 минут, кратно 15'
+      description: 'Запрос не прошёл проверку: список ошибок по полям.'
+servers:
+  - url: /
+    description: Тот же хост, что и SPA
+    variables: {}

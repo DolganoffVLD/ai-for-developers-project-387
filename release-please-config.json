@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "1f0ed4ce8d045ba3230a9b0ae26aacd72a1faf4a",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "include-component-in-tag": false,
+      "initial-version": "0.1.0",
+      "bump-minor-pre-major": true,
+      "changelog-sections": [
+        { "type": "feat", "section": "Новое" },
+        { "type": "fix", "section": "Исправления" },
+        { "type": "perf", "section": "Производительность" },
+        { "type": "revert", "section": "Откаты" },
+        { "type": "docs", "section": "Документация", "hidden": true },
+        { "type": "refactor", "section": "Рефакторинг", "hidden": true },
+        { "type": "test", "section": "Тесты", "hidden": true },
+        { "type": "build", "section": "Сборка", "hidden": true },
+        { "type": "ci", "section": "CI", "hidden": true },
+        { "type": "chore", "section": "Прочее", "hidden": true }
+      ]
+    }
+  }
+}

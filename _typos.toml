@@ -1,0 +1,8 @@
+[files]
+# api.gen.go сгенерирован oapi-codegen: в нём спецификация, встроенная как base64,
+# и случайные куски base64 typos принимает за опечатки. Каталог SDK фронтенда
+# сгенерирован @hey-api/openapi-ts: опечатку в нём не исправить руками, только в
+# контракте или генераторе. CHANGELOG.md генерирует release-please: куски коротких
+# SHA в ссылках на коммиты typos принимает за опечатки. Исключения согласованы с
+# владельцем (SDK — в #39, CHANGELOG.md — в #40).
+extend-exclude = ["backend/internal/api/api.gen.go", "frontend/src/api/gen/", "CHANGELOG.md"]
