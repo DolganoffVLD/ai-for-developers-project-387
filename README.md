@@ -254,6 +254,43 @@ issues создаёт `github-actions[bot]`, и GitHub не запускает �
 прогнать `mise run check`. Локально Claude Code берёт ту
 же версию из плагина, поэтому копий скиллов в репозитории нет.
 
+У GitHub App `opencode-agent` нет права `workflows`, поэтому агент не может
+запушить изменения любых файлов в `.github/workflows/`, включая документацию.
+Такие изменения коммитит и пушит человек.
+
+### Автотриаж новых обращений
+
+Воркфлоу
+[`.github/workflows/opencode-triage.yml`](.github/workflows/opencode-triage.yml)
+запускается на событие `issues` с `types: [opened]`, поэтому команда в
+комментарии не нужна. Инструкцию агент получает через обязательный для этого
+события параметр `prompt`.
+
+- **Разбор** — агент читает `README.md`, `GLOSSARY.md`, подходящие ADR и
+  затронутый код, сравнивает запрос с текущим поведением приложения и отвечает
+  одним комментарием: краткое понимание потребности, затронутые части
+  приложения и вопросы к автору. Он ставит метку `needs-info`, если нужны
+  ответы автора, иначе — `needs-triage`. Код и другие файлы агент не меняет,
+  коммиты, ветки, pull requests и issues не создаёт.
+- **Фильтр** — разбираются только обращения авторов с association `OWNER`,
+  `MEMBER` или `COLLABORATOR`, но не ботов. Подготовленные скиллами `to-spec`
+  и `to-tickets` тикеты с меткой `ready-for-agent` пропускаются. Issues,
+  созданные токеном воркфлоу, не запускают другие воркфлоу, включая автотриаж.
+- **Запуск** — тайм-аут задания 15 минут. Общая группа `concurrency` на весь
+  воркфлоу не отменяет текущий прогон; GitHub держит в очереди только один
+  ожидающий прогон, заменяя его новым.
+- **Права** — `contents: read`, `id-token: write` и `issues: write`. Агент
+  получает токен воркфлоу как `GH_TOKEN` и ставит метки через `gh`.
+
+Примеры проверки: обращение
+[#19](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/19)
+разобрано
+([прогон](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/runs/48090104271)),
+а тикет
+[#20](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/20)
+с `ready-for-agent` пропущен
+([прогон](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/runs/48090111604)).
+
 ## Проверки
 
 ```bash
