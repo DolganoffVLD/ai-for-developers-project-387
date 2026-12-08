@@ -35,11 +35,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
-    # opencode-agent, который action получает через OIDC; токену воркфлоу
-    # хватает чтения.
+    # opencode-agent, который action получает через OIDC. Токен воркфлоу
+    # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
     permissions:
       contents: read
       id-token: write
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +69,9 @@ jobs:
         env:
           # Ключ OpenCode Zen (курсовой ключ Хекслета)
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # gh агента создаёт и правит issues токеном воркфлоу. Issues от этого
+          # токена не запускают другие воркфлоу, в том числе автотриаж.
+          GH_TOKEN: ${{ github.token }}
         with:
           model: opencode/kimi-k3
           mentions: /oc,/opencode

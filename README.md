@@ -233,8 +233,12 @@ docker run --rm -p 8080:8080 call-calendar   # http://localhost:8080
   Conventional Commits. Лог прогона — во вкладке
   [Actions](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/workflows/opencode.yml).
 
-Права токена воркфлоу — `contents: read` и `id-token: write`, checkout с
-`persist-credentials: false`. Комментарии и коммиты агент делает токеном
+Права токена воркфлоу — `contents: read`, `id-token: write` и
+`issues: write`, checkout с `persist-credentials: false`. Токен воркфлоу агент
+получает как `GH_TOKEN`: через `gh` он публикует спецификации и тикеты
+(скиллы `to-spec` и `to-tickets`), ставит метки и связывает issues. Такие
+issues создаёт `github-actions[bot]`, и GitHub не запускает на них другие
+воркфлоу. Комментарии и коммиты агент делает токеном
 [GitHub App opencode-agent](https://github.com/apps/opencode-agent): action
 получает его через OIDC, токен действует один прогон и только в этом
 репозитории. Сессия агента не публикуется (`share: false`). Ключ модели —
