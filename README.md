@@ -200,6 +200,49 @@ docker run --rm -p 8080:8080 call-calendar   # http://localhost:8080
 Токен хранит Claude Code у вас локально, в репозиторий он не попадает. Ключи
 и токены Railway не коммитьте.
 
+## Агент в GitHub
+
+Воркфлоу [`.github/workflows/opencode.yml`](.github/workflows/opencode.yml)
+запускает агента [OpenCode](https://opencode.ai/docs/github/) по команде в
+комментарии к issue или pull request.
+
+- **Событие** — новый комментарий: `issue_comment` и
+  `pull_request_review_comment` с `types: [created]`. Правка и удаление
+  комментариев агента не запускают.
+- **Команды** (`mentions`) — `/oc` и `/opencode`, например
+  `/oc explain this issue`. Других команд нет.
+- **Кто может позвать** — владелец, участники и коллабораторы репозитория
+  (`OWNER`, `MEMBER`, `COLLABORATOR`). Комментарии ботов игнорируются;
+  посторонний автор PR из fork агента не позовёт, а ревью-комментарии к PR из
+  fork не обрабатываются вовсе.
+- **Модель** — `opencode/kimi-k3` через
+  [OpenCode Zen](https://opencode.ai/docs/zen/), воркспейс Хекслета «Hexlet
+  Students». Тайм-аут задания 15 минут; на один issue или PR одновременно идёт
+  один прогон, следующая команда ждёт.
+- **Назначение** — разобрать issue, ответить на вопрос по коду, предложить или
+  внести правку. Агент читает `AGENTS.md` и настройки из
+  [docs/agents](docs/agents) (трекер — GitHub Issues этого репозитория, метки
+  триажа, доменные документы), а скиллы
+  [Мэтта Покока](https://github.com/mattpocock/skills) из первого проекта.
+- **Результат** — комментарий агента в том же issue или PR, а если он менял
+  код — ветка и pull request, которые сливаются только после проверок. Лог
+  прогона — во вкладке
+  [Actions](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/workflows/opencode.yml).
+
+Права токена воркфлоу — `contents: read` и `id-token: write`, checkout с
+`persist-credentials: false`. Комментарии и коммиты агент делает токеном
+[GitHub App opencode-agent](https://github.com/apps/opencode-agent): action
+получает его через OIDC, токен действует один прогон и только в этом
+репозитории. Сессия агента не публикуется (`share: false`). Ключ модели —
+секрет `OPENCODE_API_KEY`, API-ключ воркспейса «Hexlet Students» в
+[консоли OpenCode](https://opencode.ai/console).
+
+Скиллы на свежем раннере ставит шаг «Установить скиллы»: он клонирует
+[mattpocock/skills](https://github.com/mattpocock/skills) на закреплённом
+коммите версии 1.3.1 и копирует опубликованные в плагине `mattpocock-skills`
+скиллы в `.agents/skills`, где их ищет OpenCode. Локально Claude Code берёт ту
+же версию из плагина, поэтому копий скиллов в репозитории нет.
+
 ## Проверки
 
 ```bash
