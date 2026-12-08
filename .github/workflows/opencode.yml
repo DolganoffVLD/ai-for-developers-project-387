@@ -33,7 +33,9 @@ jobs:
       (github.event_name != 'pull_request_review_comment' ||
         github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Установка инструментов и mise run check на свежем раннере занимают
+    # несколько минут, 15 не хватало
+    timeout-minutes: 30
     # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
     # opencode-agent, который action получает через OIDC. Токен воркфлоу
     # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
@@ -46,6 +48,13 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      # Инструменты проекта для mise run check, как в check.yml: mise install
+      # ставит инструменты, npm-зависимости и браузер Playwright
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Системные зависимости браузера для e2e
+        run: npm exec -w frontend -- playwright install-deps chromium
 
       # Скиллы Мэтта Покока из первого проекта — та же версия, что у
       # локального агента (плагин mattpocock-skills 1.3.1). OpenCode ищет

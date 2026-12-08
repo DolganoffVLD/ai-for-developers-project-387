@@ -217,7 +217,7 @@ docker run --rm -p 8080:8080 call-calendar   # http://localhost:8080
   fork не обрабатываются вовсе.
 - **Модель** — `opencode/kimi-k3` через
   [OpenCode Zen](https://opencode.ai/docs/zen/), воркспейс Хекслета «Hexlet
-  Students». Тайм-аут задания 15 минут; на один issue или PR одновременно идёт
+  Students». Тайм-аут задания 30 минут; на один issue или PR одновременно идёт
   один прогон, следующая команда ждёт.
 - **Назначение** — разобрать issue, ответить на вопрос по коду, предложить или
   внести правку. На свежем раннере агент читает `AGENTS.md` и настройки из
@@ -248,7 +248,10 @@ issues создаёт `github-actions[bot]`, и GitHub не запускает �
 Скиллы на свежем раннере ставит шаг «Установить скиллы»: он клонирует
 [mattpocock/skills](https://github.com/mattpocock/skills) на закреплённом
 коммите версии 1.3.1 и копирует опубликованные в плагине `mattpocock-skills`
-скиллы в `.agents/skills`, где их ищет OpenCode. Локально Claude Code берёт ту
+скиллы в `.agents/skills`, где их ищет OpenCode. До него
+[mise-action](https://github.com/jdx/mise-action) с кешем ставит инструменты
+проекта, npm-зависимости и браузер Playwright, как в CI, чтобы агент успевал
+прогнать `mise run check`. Локально Claude Code берёт ту
 же версию из плагина, поэтому копий скиллов в репозитории нет.
 
 ## Проверки
