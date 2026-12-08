@@ -12,6 +12,7 @@ Tool versions are pinned in `mise.toml`.
 |---|---|
 | `mise install` | Tools, npm dependencies, Playwright browser, git hooks |
 | `mise run dev` | Backend on `$PORT` (8080) and Vite on `$VITE_PORT` (5173) as background daemons; `mise run dev:stop` stops them |
+| `mise run mock` | Prism mock of the API contract on :4010 |
 | `mise run gen` | Regenerate `api/openapi.yaml`, Go server and TS client SDK from `api/main.tsp`, sqlc queries from `backend/internal/db` |
 | `mise run test` | `go test` and vitest |
 | `mise run e2e` | Build the app and run Playwright against it |

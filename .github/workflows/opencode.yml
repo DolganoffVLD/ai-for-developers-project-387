@@ -1,0 +1,75 @@
+name: opencode
+
+# Агент OpenCode отвечает на команду /oc или /opencode в комментариях к issue
+# и PR. Только новые комментарии: правка или удаление комментария агента не
+# зовёт.
+on:
+  # Исключение одобрено владельцем: агента зовут комментарием, иначе никак.
+  # Запускают только OWNER/MEMBER/COLLABORATOR и не боты (см. if задания), код
+  # PR не выполняется, токен воркфлоу только читает.
+  # jactionlint ignore=dangerous-triggers
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+# Один прогон на issue или PR; новая команда ждёт окончания предыдущей
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  opencode:
+    # Команда от доверенного участника, не от бота. Комментарий к PR из fork от
+    # постороннего отсекает author_association, ревью-комментарии к PR из fork
+    # не обрабатываются вовсе.
+    if: >-
+      (contains(github.event.comment.body, '/oc') ||
+        contains(github.event.comment.body, '/opencode')) &&
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+      (github.event_name != 'pull_request_review_comment' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
+    # opencode-agent, который action получает через OIDC; токену воркфлоу
+    # хватает чтения.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Скиллы Мэтта Покока из первого проекта — та же версия, что у
+      # локального агента (плагин mattpocock-skills 1.3.1). OpenCode ищет
+      # скиллы проекта в .agents/skills; берём только опубликованные в плагине
+      # и прячем их от git, чтобы агент не закоммитил их.
+      - name: Установить скиллы
+        shell: bash
+        env:
+          SRC: ${{ runner.temp }}/mattpocock-skills
+          REF: 49dd158d1076134a641b33efb035946536778336 # v1.3.1
+        run: |
+          git clone -q --filter=blob:none https://github.com/mattpocock/skills "$SRC"
+          git -C "$SRC" checkout -q "$REF"
+          mkdir -p .agents/skills
+          jq -r '.skills[]' "$SRC/.claude-plugin/plugin.json" |
+            xargs -I{} cp -R "$SRC/{}" .agents/skills/
+          echo ".agents/skills/" >> .git/info/exclude
+          ls .agents/skills
+
+      - uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
+        env:
+          # Ключ OpenCode Zen (курсовой ключ Хекслета)
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        with:
+          model: opencode/kimi-k3
+          mentions: /oc,/opencode
+          # Сессию агента не публикуем по открытой ссылке
+          share: "false"
