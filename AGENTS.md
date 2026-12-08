@@ -57,6 +57,12 @@ Generated, never edit by hand: `api/openapi.yaml`,
   its own PR, even when a spec names one branch for the whole feature; changes
   reach `main` only through a pull request. Push and create or merge PRs only
   when the owner asks.
+- In GitHub Actions (`GITHUB_ACTIONS=true`, the `opencode` workflow) the two
+  rules above do not apply: stay on the `opencode/…` branch the action checked
+  out, never create or switch branches, push or open PRs. Commit there with a
+  Conventional Commits message and a `Refs: #N` footer for the issue or PR you
+  were called from; the action pushes the branch and opens the PR when you
+  finish.
 - PRs are squash-merged: the PR title becomes the commit on `main` and the
   release-please changelog line, so it follows Conventional Commits; the PR
   body becomes the commit body and contains `Closes #N`, which closes the

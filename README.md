@@ -224,9 +224,11 @@ docker run --rm -p 8080:8080 call-calendar   # http://localhost:8080
   [docs/agents](docs/agents) (трекер — GitHub Issues этого репозитория, метки
   триажа, доменные документы), а скиллы
   [Мэтта Покока](https://github.com/mattpocock/skills) из первого проекта.
-- **Результат** — комментарий агента в том же issue или PR, а если он менял
-  код — ветка и pull request, которые сливаются только после проверок. Лог
-  прогона — во вкладке
+- **Результат** — комментарий агента в том же issue или PR. Если агент менял
+  код, он коммитит в ветку `opencode/…`, которую создал action, а action
+  пушит её и открывает pull request; сливается он только после проверок.
+  Заголовок такого PR модель пишет сама, поэтому перед слиянием его приводят к
+  Conventional Commits. Лог прогона — во вкладке
   [Actions](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/workflows/opencode.yml).
 
 Права токена воркфлоу — `contents: read` и `id-token: write`, checkout с
