@@ -1,0 +1,82 @@
+name: opencode-triage
+
+# Первичный разбор новых обращений агентом OpenCode без команды в комментарии
+on:
+  issues:
+    types: [opened]
+
+# Событие opened бывает у issue один раз, поэтому ограничиваем параллельность
+# общей группой. Текущий прогон не отменяется, а GitHub держит в очереди только
+# один ожидающий прогон, заменяя его новым.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  triage:
+    # Только доверенный автор, не бот. Подготовленные скиллами to-spec и
+    # to-tickets обращения повторно не разбираем.
+    if: >-
+      github.event.issue.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) &&
+      contains(github.event.issue.labels.*.name, 'ready-for-agent') == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Скиллы Мэтта Покока из первого проекта — та же версия, что у
+      # локального агента (плагин mattpocock-skills 1.3.1). OpenCode ищет
+      # скиллы проекта в .agents/skills; берём только опубликованные в плагине
+      # и прячем их от git, чтобы агент не закоммитил их.
+      - name: Установить скиллы
+        shell: bash
+        env:
+          SRC: ${{ runner.temp }}/mattpocock-skills
+          REF: 49dd158d1076134a641b33efb035946536778336 # v1.3.1
+        run: |
+          git clone -q --filter=blob:none https://github.com/mattpocock/skills "$SRC"
+          git -C "$SRC" checkout -q "$REF"
+          mkdir -p .agents/skills
+          jq -r '.skills[]' "$SRC/.claude-plugin/plugin.json" |
+            xargs -I{} cp -R "$SRC/{}" .agents/skills/
+          echo ".agents/skills/" >> .git/info/exclude
+          ls .agents/skills
+
+      - uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
+        env:
+          # Ключ OpenCode Zen (курсовой ключ Хекслета)
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # gh агента ставит метки токеном воркфлоу. Issues, созданные агентом
+          # этим токеном, не запускают другие воркфлоу, в том числе автотриаж.
+          GH_TOKEN: ${{ github.token }}
+        with:
+          model: opencode/kimi-k3
+          # Сессию агента не публикуем по открытой ссылке
+          share: "false"
+          prompt: |
+            Triage this newly opened issue without implementing anything.
+            Read README.md, GLOSSARY.md, the relevant ADRs in docs/adr/,
+            docs/agents/triage-labels.md, and the code affected by the issue.
+            Compare the request with the application's current behavior.
+
+            Your final reply is posted as the only comment on the issue, so
+            do not post comments with gh. Write it in Russian with three
+            concise sections: your understanding of the need, the affected
+            parts of the application, and questions for the author. If there
+            are no questions, state that no clarification is needed. Use gh
+            to apply exactly one label: needs-info if the author's answers are
+            required; otherwise needs-triage. Do not apply any other labels.
+
+            Do not modify code or any other files. Do not create commits,
+            branches, pull requests, or issues. Do not close the issue or edit
+            its description.

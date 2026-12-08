@@ -14,4 +14,4 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 ## Агент OpenCode
 
-`opencode.yml` запускает агента OpenCode по команде `/oc` или `/opencode` в новом комментарии к issue или PR от владельца, участника или коллаборатора; боты и ревью-комментарии к PR из fork игнорируются. Модель `opencode/kimi-k3`, тайм-аут 15 минут, один прогон на issue или PR. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+`opencode.yml` запускает агента OpenCode по команде `/oc` или `/opencode` в новом комментарии к issue или PR от владельца, участника или коллаборатора; боты и ревью-комментарии к PR из fork игнорируются. Модель `opencode/kimi-k3`, тайм-аут 30 минут, один прогон на issue или PR. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
