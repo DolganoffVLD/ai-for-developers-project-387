@@ -162,6 +162,46 @@ test("гость выбирает слот, вводит имя и почту и
   );
 });
 
+test("гость может оставить комментарий для владельца, и он передаётся в теле запроса", async () => {
+  const comment = "Обсудить архитектуру бэкенда.\nПришлю схему заранее.";
+  const api = stubApi({
+    booking: () =>
+      json(201, {
+        id: 1,
+        eventType: consultation,
+        start: "2026-12-08T06:00:00Z",
+        end: "2026-12-08T07:00:00Z",
+        guestName: "Анна Смирнова",
+        guestEmail: "anna@example.com",
+        guestComment: comment,
+      }),
+  });
+  renderPage();
+
+  await chooseSlot("8 декабря 2026", "09:00–10:00");
+  fill("Имя", "Анна Смирнова");
+  fill("Почта", "anna@example.com");
+  fill("Комментарий для владельца", comment);
+  fireEvent.click(screen.getByRole("button", { name: "Записаться" }));
+
+  // Экран успеха прежний и комментария на нём нет.
+  expect(await screen.findByRole("heading", { name: "Вы записаны" })).toBeInTheDocument();
+  expect(screen.queryByText("Пришлю схему заранее", { exact: false })).not.toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith(
+    "/api/bookings",
+    expect.objectContaining({
+      method: "POST",
+      body: {
+        eventTypeId: "consultation",
+        start: "2026-12-08T06:00:00Z",
+        guestName: "Анна Смирнова",
+        guestEmail: "anna@example.com",
+        guestComment: comment,
+      },
+    }),
+  );
+});
+
 test("ошибки имени и почты показываются под своими полями", async () => {
   stubApi({
     booking: () =>

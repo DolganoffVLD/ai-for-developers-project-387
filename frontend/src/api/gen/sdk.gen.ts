@@ -24,6 +24,8 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * имя не из одних пробелов (422, поле `guestName`) и старт допустим — на сетке, в рабочий день,
  * внутри рабочих часов и окна, позже текущего момента (422, поле `start`) →
  * время не пересекается с другими бронированиями (409).
+ * Необязательный комментарий для владельца обрезается по краям; пустая строка означает
+ * «без комментария» и не попадает в ответы.
  */
 export const createBooking = <ThrowOnError extends boolean = false>(options: Options<CreateBookingData, ThrowOnError>): RequestResult<CreateBookingResponses, CreateBookingErrors, ThrowOnError> => (options.client ?? client).post<CreateBookingResponses, CreateBookingErrors, ThrowOnError>({
     url: '/api/bookings',

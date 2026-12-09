@@ -14,8 +14,8 @@ RETURNING *;
 SELECT start_at, end_at FROM bookings WHERE end_at > sqlc.arg(now) ORDER BY start_at;
 
 -- name: CreateBookingIfFree :one
-INSERT INTO bookings (event_type_id, start_at, end_at, guest_name, guest_email, created_at)
-SELECT sqlc.arg(event_type_id), sqlc.arg(start_at), sqlc.arg(end_at), sqlc.arg(guest_name), sqlc.arg(guest_email), sqlc.arg(created_at)
+INSERT INTO bookings (event_type_id, start_at, end_at, guest_name, guest_email, guest_comment, created_at)
+SELECT sqlc.arg(event_type_id), sqlc.arg(start_at), sqlc.arg(end_at), sqlc.arg(guest_name), sqlc.arg(guest_email), sqlc.arg(guest_comment), sqlc.arg(created_at)
 WHERE NOT EXISTS (
   SELECT 1 FROM bookings b
   WHERE b.start_at < sqlc.arg(end_at) AND sqlc.arg(start_at) < b.end_at

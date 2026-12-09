@@ -358,6 +358,14 @@ model CreateBookingRequest {
   @maxLength(254)
   @example("anna@example.com")
   guestEmail: string;
+
+  /**
+   * Комментарий для владельца: тема и контекст разговора; необязателен.
+   * Пробелы по краям обрезаются; пустая строка — комментария нет, в ответах поле опущено.
+   */
+  @maxLength(1000)
+  @example("Обсудить архитектуру бэкенда, пришлю схему")
+  guestComment?: string;
 }
 
 /** Бронирование: принятая запись гостя на слот. */
@@ -390,6 +398,11 @@ model Booking {
   /** Почта гостя в нижнем регистре. */
   @example("anna@example.com")
   guestEmail: string;
+
+  /** Комментарий гостя для владельца; опущен, если гость не оставил его. */
+  @maxLength(1000)
+  @example("Обсудить архитектуру бэкенда, пришлю схему")
+  guestComment?: string;
 }
 
 /**
@@ -398,6 +411,8 @@ model Booking {
  * имя не из одних пробелов (422, поле `guestName`) и старт допустим — на сетке, в рабочий день,
  * внутри рабочих часов и окна, позже текущего момента (422, поле `start`) →
  * время не пересекается с другими бронированиями (409).
+ * Необязательный комментарий для владельца обрезается по краям; пустая строка означает
+ * «без комментария» и не попадает в ответы.
  */
 @tag("bookings")
 @route("/bookings")
@@ -409,6 +424,7 @@ model Booking {
       start: utcDateTime.fromISO("2026-12-07T07:00:00Z"),
       guestName: "Анна Смирнова",
       guestEmail: "anna@example.com",
+      guestComment: "Обсудить архитектуру бэкенда, пришлю схему",
     },
   },
   returnType: #{
@@ -425,6 +441,7 @@ model Booking {
       end: utcDateTime.fromISO("2026-12-07T08:00:00Z"),
       guestName: "Анна Смирнова",
       guestEmail: "anna@example.com",
+      guestComment: "Обсудить архитектуру бэкенда, пришлю схему",
     },
   },
 })
@@ -490,6 +507,7 @@ op createBooking(
       end: utcDateTime.fromISO("2026-12-07T08:00:00Z"),
       guestName: "Анна Смирнова",
       guestEmail: "anna@example.com",
+      guestComment: "Обсудить архитектуру бэкенда, пришлю схему",
     },
     #{
       id: 2,

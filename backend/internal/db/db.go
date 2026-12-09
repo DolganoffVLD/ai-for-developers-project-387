@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,9 +38,29 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := ensureGuestComment(ctx, conn); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
 	if _, err := conn.ExecContext(ctx, seed); err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("seed demo data: %w", err)
 	}
 	return conn, nil
+}
+
+// ensureGuestComment добавляет колонку комментария в базу старой схемы:
+// CREATE TABLE IF NOT EXISTS не меняет уже существующую таблицу. Идемпотентно —
+// на свежей базе колонка уже есть, и повторное открытие ничего не делает.
+func ensureGuestComment(ctx context.Context, conn *sql.DB) error {
+	var found int
+	err := conn.QueryRowContext(ctx,
+		"SELECT 1 FROM pragma_table_info('bookings') WHERE name = 'guest_comment'").Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, err = conn.ExecContext(ctx, "ALTER TABLE bookings ADD COLUMN guest_comment TEXT NOT NULL DEFAULT ''")
+	}
+	if err != nil {
+		return fmt.Errorf("add guest_comment column: %w", err)
+	}
+	return nil
 }

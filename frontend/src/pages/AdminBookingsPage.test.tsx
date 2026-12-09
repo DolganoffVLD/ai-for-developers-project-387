@@ -19,6 +19,9 @@ const owner = {
   bookingWindowDays: 14,
 };
 
+// Комментарий Анны: многострочный, чтобы проверить сохранение переводов строк.
+const annaComment = "Хочу обсудить:\n1. Архитектуру бэкенда\n2. Сроки запуска";
+
 const bookings = [
   {
     id: 2,
@@ -35,6 +38,7 @@ const bookings = [
     end: "2026-12-09T08:00:00Z",
     guestName: "Анна Смирнова",
     guestEmail: "anna@example.com",
+    guestComment: annaComment,
   },
 ];
 
@@ -73,6 +77,33 @@ test("владелец видит предстоящие встречи по М�
   expect(within(second).getByText("10:00–11:00 по Москве (UTC+3)")).toBeInTheDocument();
   expect(within(second).getByText("Консультация, 60 минут")).toBeInTheDocument();
   expect(within(second).getByText("Анна Смирнова, anna@example.com")).toBeInTheDocument();
+  // Комментарий целиком — только внутри записи Анны, с исходными переводами строк.
+  expect(within(second).getByText("Комментарий гостя")).toBeInTheDocument();
+  const comment = within(second).getByText(
+    "Хочу обсудить: 1. Архитектуру бэкенда 2. Сроки запуска",
+  );
+  expect(comment.textContent).toBe(annaComment);
+  // У соседней записи без комментария нет ни подписи, ни пустого блока.
+  expect(within(first).queryByText("Комментарий гостя")).not.toBeInTheDocument();
+});
+
+test("HTML в комментарии гостя отображается обычным текстом без разметки", async () => {
+  stubApi([
+    {
+      id: 1,
+      eventType: { id: "consultation", title: "Консультация", durationMinutes: 60 },
+      start: "2026-12-09T07:00:00Z",
+      end: "2026-12-09T08:00:00Z",
+      guestName: "Анна Смирнова",
+      guestEmail: "anna@example.com",
+      guestComment: "<b>Позвони, пожалуйста</b>",
+    },
+  ]);
+  renderPage();
+
+  const item = await screen.findByRole("listitem");
+  expect(within(item).getByText("<b>Позвони, пожалуйста</b>")).toBeInTheDocument();
+  expect(item.querySelector("b")).toBeNull();
 });
 
 test("когда записей нет, владелец видит пустой экран со ссылкой на типы встреч", async () => {

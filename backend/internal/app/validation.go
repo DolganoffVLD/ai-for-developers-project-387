@@ -29,6 +29,7 @@ var fieldMessages = []fieldMessage{
 	{"/api/bookings", "start", api.BookingStartMessage},
 	{"/api/bookings", "guestName", api.GuestNameMessage},
 	{"/api/bookings", "guestEmail", "Почта: адрес вида name@example.com, до 254 символов"},
+	{"/api/bookings", "guestComment", "Комментарий: до 1000 символов"},
 }
 
 const invalidRequestMessage = "Некорректный запрос"
