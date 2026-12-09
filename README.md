@@ -291,6 +291,24 @@ issues создаёт `github-actions[bot]`, и GitHub не запускает �
 с `ready-for-agent` пропущен
 ([прогон](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/runs/48090111604)).
 
+## Браузерная проверка pull request
+
+Воркфлоу
+[`.github/workflows/browser-check.yml`](.github/workflows/browser-check.yml)
+на каждый pull request собирает приложение и прогоняет e2e Playwright в
+Chromium — без агентов и моделей. Проверяется ровно head PR, а не
+merge-коммит.
+
+- **Артефакт** — `browser-check-<head SHA>` во вкладке прогона: `result.md` с
+  результатом, номером PR, head SHA и ссылкой на прогон и HTML-отчёт
+  Playwright. Итог и SHA видны и в summary прогона. Артефакт выгружается и при
+  падении тестов, хранится 30 дней.
+- **Решение о мерже** — SHA в имени артефакта и в `result.md` должен совпадать
+  с текущим head PR (`gh pr view <N> --json headRefOid`).
+- **Запуск** — `pull_request` с `types: [opened, synchronize, reopened,
+  ready_for_review]`, тайм-аут 20 минут, новый коммит отменяет проверку
+  устаревшего head. Права — `contents: read`.
+
 ## Проверки
 
 ```bash
