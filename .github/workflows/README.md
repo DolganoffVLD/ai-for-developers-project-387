@@ -16,6 +16,10 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 `opencode-triage.yml` запускает агента OpenCode на каждое новое issue (`issues: opened`) от владельца, участника или коллаборатора; боты и issues с меткой `ready-for-agent` (тикеты от скиллов `to-spec` и `to-tickets`) пропускаются. Инструкция передаётся через `prompt`: агент отвечает одним комментарием и ставит метку `needs-info` или `needs-triage`, код не меняет. Тайм-аут 15 минут, одна общая очередь прогонов. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
 
+## Авторевью OpenCode
+
+`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/glm-5.3` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+
 ## Браузерная проверка
 
 `browser-check.yml` на каждый pull request собирает приложение из head PR и прогоняет e2e Playwright в Chromium. Артефакт `browser-check-<head SHA>` содержит `result.md` (результат, PR, SHA, ссылка на прогон) и HTML-отчёт; выгружается и при падении. Тайм-аут 20 минут, новый коммит отменяет устаревшую проверку. Подробности — в разделе «Браузерная проверка pull request» корневого `README.md`.

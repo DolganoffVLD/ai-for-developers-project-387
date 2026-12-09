@@ -16,3 +16,6 @@ allowed-elements = ["details", "summary"]
 [per-file-ignores]
 # Длинные команды gh в inline-коде нельзя перенести без поломки
 "docs/agents/issue-tracker.md" = ["MD013"]
+# Шаблон PR — тело pull request, а не отдельный документ: заголовок PR задаётся
+# отдельно, поэтому тело начинается с разделов второго уровня
+".github/pull_request_template.md" = ["MD041"]
