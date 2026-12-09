@@ -34,8 +34,10 @@ jobs:
         github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     # Установка инструментов и mise run check на свежем раннере занимают
-    # несколько минут, 15 не хватало
-    timeout-minutes: 30
+    # несколько минут, 15 не хватало. Реализация спецификации из двух тикетов
+    # занимает ~25 минут и в 30 не уложилась (#30); 45 — запас без лишнего
+    # бюджета на зациклившегося агента.
+    timeout-minutes: 45
     # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
     # opencode-agent, который action получает через OIDC. Токен воркфлоу
     # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
@@ -82,7 +84,9 @@ jobs:
           # токена не запускают другие воркфлоу, в том числе автотриаж.
           GH_TOKEN: ${{ github.token }}
         with:
-          model: opencode/kimi-k3
+          # kimi-k3 съедала месячный лимит воркспейса за день; glm-5.3 в 5–8 раз
+          # дешевле (#30)
+          model: opencode/glm-5.3
           mentions: /oc,/opencode
           # Сессию агента не публикуем по открытой ссылке
           share: "false"

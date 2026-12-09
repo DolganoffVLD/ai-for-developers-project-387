@@ -10,7 +10,7 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 ## Агент OpenCode
 
-`opencode.yml` запускает агента OpenCode по команде `/oc` или `/opencode` в новом комментарии к issue или PR от владельца, участника или коллаборатора; боты и ревью-комментарии к PR из fork игнорируются. Модель `opencode/kimi-k3`, тайм-аут 30 минут, один прогон на issue или PR. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+`opencode.yml` запускает агента OpenCode по команде `/oc` или `/opencode` в новом комментарии к issue или PR от владельца, участника или коллаборатора; боты и ревью-комментарии к PR из fork игнорируются. Модель `opencode/glm-5.3`, тайм-аут 45 минут, один прогон на issue или PR. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
 
 ## Автотриаж OpenCode
 
@@ -18,7 +18,7 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 ## Авторевью OpenCode
 
-`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/glm-5.3` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. До вызова модели шаг на bash проверяет предел запусков на PR (`AUTOREVIEW_MAX_RUNS`, по умолчанию 5); после исчерпания — комментарий с причиной, SHA и ссылкой на лог вместо ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/deepseek-v4-pro` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. До вызова модели шаг на bash проверяет предел запусков на PR (`AUTOREVIEW_MAX_RUNS`, по умолчанию 5); после исчерпания — комментарий с причиной, SHA и ссылкой на лог вместо ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
 
 ## Браузерная проверка
 
