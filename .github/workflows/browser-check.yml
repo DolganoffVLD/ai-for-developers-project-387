@@ -1,0 +1,72 @@
+name: browser-check
+
+# Независимая от агентов браузерная проверка PR: e2e Playwright в Chromium на
+# собранном приложении. Артефакт с результатом и точным head SHA — основание
+# для решения о мерже.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Новый коммит в PR отменяет проверку устаревшего head
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Проверяем ровно head PR, а не merge-коммит, чтобы SHA в артефакте
+      # совпадал с тем, что мержат
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+
+      # mise install ставит инструменты, npm-зависимости и браузер Playwright
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Системные зависимости браузера
+        run: npm exec -w frontend -- playwright install-deps chromium
+
+      - name: Сборка приложения
+        run: mise run build
+
+      # HTML-отчёт для артефакта и аннотации GitHub в логе
+      - name: E2E в браузере
+        id: e2e
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npm run e2e -w frontend -- --reporter=html,github
+
+      - name: Итог с head SHA
+        if: always()
+        env:
+          OUTCOME: ${{ steps.e2e.outcome }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p browser-check
+          {
+            echo "# Браузерная проверка PR #$PR"
+            echo
+            echo "- Результат: $OUTCOME"
+            echo "- Head SHA: $HEAD_SHA"
+            echo "- Прогон: $RUN_URL"
+          } | tee browser-check/result.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -d frontend/playwright-report ]; then
+            cp -R frontend/playwright-report browser-check/
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: browser-check-${{ env.HEAD_SHA }}
+          path: browser-check/
+          retention-days: 30
