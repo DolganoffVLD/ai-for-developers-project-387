@@ -24,10 +24,11 @@ func bookingBody(eventTypeID, start, name, email string) string {
 	return bookingFields(map[string]any{"eventTypeId": eventTypeID, "start": start, "guestName": name, "guestEmail": email})
 }
 
-// bookingBodyWithComment — тело запроса записи с комментарием guestComment для владельца.
-func bookingBodyWithComment(eventTypeID, start, name, email, guestComment string) string {
+// bookingBodyWithComment — тело запроса записи на «consultation» во вторник 8 декабря
+// в 10:00 по Москве (стандартный слот тестов) с комментарием guestComment.
+func bookingBodyWithComment(name, email, guestComment string) string {
 	return bookingFields(map[string]any{
-		"eventTypeId": eventTypeID, "start": start, "guestName": name, "guestEmail": email,
+		"eventTypeId": "consultation", "start": "2026-12-08T07:00:00Z", "guestName": name, "guestEmail": email,
 		"guestComment": guestComment,
 	})
 }
@@ -68,7 +69,7 @@ func TestBookingWithoutCommentOmitsFieldInBothResponses(t *testing.T) {
 			h := newHandler(t, fstest.MapFS{})
 			body := bookingBody("consultation", "2026-12-08T07:00:00Z", "Анна", "anna@example.com")
 			if tc.comment != nil {
-				body = bookingBodyWithComment("consultation", "2026-12-08T07:00:00Z", "Анна", "anna@example.com", tc.comment.(string))
+				body = bookingBodyWithComment("Анна", "anna@example.com", tc.comment.(string))
 			}
 
 			rec := send(t, h, http.MethodPost, "/api/bookings", body)
@@ -97,7 +98,7 @@ func TestGuestCommentRoundTripsThroughCreateAndUpcoming(t *testing.T) {
 
 	// Вторник, 8 декабря, 10:00 по Москве.
 	rec := send(t, h, http.MethodPost, "/api/bookings",
-		bookingBodyWithComment("consultation", "2026-12-08T07:00:00Z", "Анна", "anna@example.com", rawComment))
+		bookingBodyWithComment("Анна", "anna@example.com", rawComment))
 
 	created := `{"end":"2026-12-08T08:00:00Z","eventType":{"description":"Разберём ваш вопрос за час","durationMinutes":60,"id":"consultation","title":"Консультация"},` +
 		`"guestComment":"Обсудить архитектуру бэкенда.\nПришлю схему заранее.",` +
@@ -229,6 +230,106 @@ func TestBookingRejectsInvalidGuestFields(t *testing.T) {
 				t.Errorf("POST /api/bookings = %d %q, want 422 %s", rec.Code, rec.Body.String(), want)
 			}
 		})
+	}
+}
+
+const commentFieldError = `{"errors":[{"field":"guestComment","message":"Комментарий: до 1000 символов"}]}`
+
+func TestBookingCommentLengthBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		runes int
+		code  int
+	}{
+		{"1000 символов принимаются", 1000, http.StatusCreated},
+		{"1001 символ отклоняется", 1001, http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHandler(t, fstest.MapFS{})
+			rec := send(t, h, http.MethodPost, "/api/bookings",
+				bookingBodyWithComment("Анна", "anna@example.com",
+					strings.Repeat("я", tc.runes)))
+			if rec.Code != tc.code {
+				t.Errorf("POST /api/bookings = %d, want %d", rec.Code, tc.code)
+			}
+			if tc.code == http.StatusUnprocessableEntity {
+				if rec.Body.String() != commentFieldError+"\n" {
+					t.Errorf("POST /api/bookings = %q, want %s", rec.Body.String(), commentFieldError)
+				}
+				// Бронирование не создаётся, текст не обрезается молча.
+				if code, body := upcoming(t, h); code != http.StatusOK || body != "[]\n" {
+					t.Errorf("GET /api/bookings/upcoming = %d %q, want 200 []", code, body)
+				}
+			}
+		})
+	}
+}
+
+func TestBookingRejectsNonStringComment(t *testing.T) {
+	h := newHandler(t, fstest.MapFS{})
+	for _, tc := range []struct {
+		name  string
+		value any
+	}{
+		{"null", nil},
+		{"число", 42},
+		{"объект", map[string]string{"комментарий": "обсудить архитектуру"}},
+		{"массив", []string{"обсудить архитектуру"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := bookingFields(map[string]any{
+				"eventTypeId": "consultation", "start": "2026-12-08T07:00:00Z",
+				"guestName": "Анна", "guestEmail": "anna@example.com",
+				"guestComment": tc.value,
+			})
+			rec := send(t, h, http.MethodPost, "/api/bookings", body)
+			if rec.Code != http.StatusUnprocessableEntity || rec.Body.String() != commentFieldError+"\n" {
+				t.Errorf("POST /api/bookings = %d %q, want 422 %s", rec.Code, rec.Body.String(), commentFieldError)
+			}
+		})
+	}
+}
+
+func TestBookingReportsCommentErrorWithOtherFieldErrors(t *testing.T) {
+	h := newHandler(t, fstest.MapFS{})
+
+	rec := send(t, h, http.MethodPost, "/api/bookings", bookingFields(map[string]any{
+		"eventTypeId": "consultation", "start": "завтра в 10",
+		"guestName": "", "guestEmail": "anna.example.com",
+		"guestComment": strings.Repeat("я", 1001),
+	}))
+
+	// Порядок — как у проверки по схеме: сначала неверные значения, потом отсутствующие поля.
+	want := `{"errors":[` +
+		`{"field":"guestComment","message":"Комментарий: до 1000 символов"},` +
+		`{"field":"guestEmail","message":"Почта: адрес вида name@example.com, до 254 символов"},` +
+		`{"field":"guestName","message":"Имя: от 1 до 100 символов"},` +
+		`{"field":"start","message":"Это время недоступно для записи"}]}`
+	if rec.Code != http.StatusUnprocessableEntity || rec.Body.String() != want+"\n" {
+		t.Errorf("POST /api/bookings = %d %q, want 422 %s", rec.Code, rec.Body.String(), want)
+	}
+}
+
+func TestConflictingBookingCommentIsNotStored(t *testing.T) {
+	h := newHandler(t, fstest.MapFS{})
+	if rec := send(t, h, http.MethodPost, "/api/bookings",
+		bookingBodyWithComment("Мария", "maria@example.com", "Комментарий первого")); rec.Code != http.StatusCreated {
+		t.Fatalf("booking 10:00 = %d, want 201", rec.Code)
+	}
+
+	// Второй гость со своим комментарием не записывается на то же время.
+	rec := send(t, h, http.MethodPost, "/api/bookings",
+		bookingBodyWithComment("Пётр", "petr@example.com", "Комментарий второго"))
+	if rec.Code != http.StatusConflict || rec.Body.String() != conflictBody+"\n" {
+		t.Errorf("booking 10:00 = %d %q, want 409 %s", rec.Code, rec.Body.String(), conflictBody)
+	}
+
+	// В предстоящих — только первая запись, комментарий проигравшего нигде не сохранён.
+	code, body := upcoming(t, h)
+	want := `[{"end":"2026-12-08T08:00:00Z","eventType":{"description":"Разберём ваш вопрос за час","durationMinutes":60,"id":"consultation","title":"Консультация"},` +
+		`"guestComment":"Комментарий первого","guestEmail":"maria@example.com","guestName":"Мария","id":1,"start":"2026-12-08T07:00:00Z"}]`
+	if code != http.StatusOK || body != want+"\n" {
+		t.Errorf("GET /api/bookings/upcoming = %d %q, want 200 %s", code, body, want)
 	}
 }
 

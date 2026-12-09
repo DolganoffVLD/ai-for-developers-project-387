@@ -55,7 +55,8 @@ test("владелец создаёт тип, гость записываетс�
   // Экран успеха комментарий не показывает.
   await expect(page.getByText("Пришлю схему заранее")).toHaveCount(0);
 
-  await book(other, "Пётр Иванов", "petr@example.com");
+  // Второй гость оставляет свой комментарий и получает конфликт на то же время.
+  await book(other, "Пётр Иванов", "petr@example.com", "Разобрать текущую архитектуру");
   await expect(other.getByText("Это время уже занято. Выберите другой слот")).toBeVisible();
   // Слоты обновились: занятое время пропало.
   await expect(
@@ -63,10 +64,13 @@ test("владелец создаёт тип, гость записываетс�
       .getByRole("list", { name: "Свободное время" })
       .getByRole("button", { name: slot, exact: true }),
   ).toHaveCount(0);
-  // Гость выбирает другое время — имя и почта остались.
+  // Гость выбирает другое время — имя, почта и комментарий остались.
   await chooseSlot(other);
   await expect(other.getByLabel("Имя")).toHaveValue("Пётр Иванов");
   await expect(other.getByLabel("Почта")).toHaveValue("petr@example.com");
+  await expect(other.getByLabel("Комментарий для владельца")).toHaveValue(
+    "Разобрать текущую архитектуру",
+  );
 
   // Соседний сценарий: третий гость записывается без комментария.
   await page.goto(`/book/${id}`);

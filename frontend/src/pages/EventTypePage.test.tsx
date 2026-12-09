@@ -230,6 +230,36 @@ test("ошибки имени и почты показываются под св
   );
 });
 
+test("ошибка комментария показывается под полем, слот и значения формы сохраняются", async () => {
+  stubApi({
+    booking: () =>
+      json(422, { errors: [{ field: "guestComment", message: "Комментарий: до 1000 символов" }] }),
+  });
+  renderPage();
+
+  await chooseSlot("8 декабря 2026", "09:00–10:00");
+  fill("Имя", "Анна Смирнова");
+  fill("Почта", "anna@example.com");
+  fill("Комментарий для владельца", "Очень длинный комментарий");
+  fireEvent.click(screen.getByRole("button", { name: "Записаться" }));
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Комментарий для владельца")).toHaveAccessibleDescription(
+      expect.stringContaining("Комментарий: до 1000 символов"),
+    ),
+  );
+  expect(screen.getByLabelText("Имя")).toHaveValue("Анна Смирнова");
+  expect(screen.getByLabelText("Почта")).toHaveValue("anna@example.com");
+  expect(screen.getByLabelText("Комментарий для владельца")).toHaveValue(
+    "Очень длинный комментарий",
+  );
+  // Ошибка поля не сбрасывает выбранный слот.
+  expect(screen.getByRole("button", { name: "09:00–10:00" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 // Пока гость заполнял форму, 09:00–10:00 8 декабря заняли.
 const slotsWithoutNine = slots.filter((s) => s.start !== "2026-12-08T06:00:00Z");
 
@@ -239,23 +269,31 @@ function slotsOfDay() {
     .map((item) => item.textContent);
 }
 
-test("при конфликте гость видит сообщение, обновлённые слоты и сохранённые имя и почту", async () => {
+test("при конфликте гость видит сообщение, обновлённые слоты и сохранённые имя, почту и комментарий", async () => {
   stubApi({
     booking: () => json(409, { message: "Это время уже занято. Выберите другой слот" }),
     slotsAfterBooking: slotsWithoutNine,
   });
   renderPage();
 
-  await bookSlot("09:00–10:00");
+  await chooseSlot("8 декабря 2026", "09:00–10:00");
+  fill("Имя", "Анна Смирнова");
+  fill("Почта", "anna@example.com");
+  fill("Комментарий для владельца", "Обсудить архитектуру бэкенда");
+  fireEvent.click(screen.getByRole("button", { name: "Записаться" }));
 
   expect(await screen.findByText("Это время уже занято. Выберите другой слот")).toBeInTheDocument();
   await waitFor(() => expect(slotsOfDay()).toEqual(["10:30–11:30"]));
   fireEvent.click(screen.getByRole("button", { name: "10:30–11:30" }));
   expect(screen.getByLabelText("Имя")).toHaveValue("Анна Смирнова");
   expect(screen.getByLabelText("Почта")).toHaveValue("anna@example.com");
+  // После выбора другого слота комментарий не нужно вводить заново.
+  expect(screen.getByLabelText("Комментарий для владельца")).toHaveValue(
+    "Обсудить архитектуру бэкенда",
+  );
 });
 
-test("если время стало недоступно, гость видит понятное сообщение и обновлённые слоты", async () => {
+test("если время стало недоступно, гость видит понятное сообщение, обновлённые слоты и сохранённый комментарий", async () => {
   stubApi({
     booking: () =>
       json(422, { errors: [{ field: "start", message: "Это время недоступно для записи" }] }),
@@ -263,8 +301,17 @@ test("если время стало недоступно, гость видит
   });
   renderPage();
 
-  await bookSlot("09:00–10:00");
+  await chooseSlot("8 декабря 2026", "09:00–10:00");
+  fill("Имя", "Анна Смирнова");
+  fill("Почта", "anna@example.com");
+  fill("Комментарий для владельца", "Пришлю схему заранее");
+  fireEvent.click(screen.getByRole("button", { name: "Записаться" }));
 
   expect(await screen.findByText("Это время недоступно для записи")).toBeInTheDocument();
   await waitFor(() => expect(slotsOfDay()).toEqual(["10:30–11:30"]));
+  // Слот сброшен; выбрав другой, гость видит сохранённый комментарий вместе с именем и почтой.
+  fireEvent.click(screen.getByRole("button", { name: "10:30–11:30" }));
+  expect(screen.getByLabelText("Имя")).toHaveValue("Анна Смирнова");
+  expect(screen.getByLabelText("Почта")).toHaveValue("anna@example.com");
+  expect(screen.getByLabelText("Комментарий для владельца")).toHaveValue("Пришлю схему заранее");
 });
