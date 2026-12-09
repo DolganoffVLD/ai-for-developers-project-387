@@ -111,8 +111,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         with:
-          # Не kimi-k3, на которой агент пишет код: у ревьюера свои слепые пятна
-          model: opencode/glm-5.3
+          # Не glm-5.3, на которой агент пишет код: у ревьюера свои слепые пятна
+          model: opencode/deepseek-v4-pro
           use_github_token: true
           # Сессию агента не публикуем по открытой ссылке
           share: "false"

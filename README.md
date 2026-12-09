@@ -215,7 +215,7 @@ docker run --rm -p 8080:8080 call-calendar   # http://localhost:8080
   (`OWNER`, `MEMBER`, `COLLABORATOR`). Комментарии ботов игнорируются;
   посторонний автор PR из fork агента не позовёт, а ревью-комментарии к PR из
   fork не обрабатываются вовсе.
-- **Модель** — `opencode/kimi-k3` через
+- **Модель** — `opencode/glm-5.3` через
   [OpenCode Zen](https://opencode.ai/docs/zen/), воркспейс Хекслета «Hexlet
   Students». Тайм-аут задания 45 минут; на один issue или PR одновременно идёт
   один прогон, следующая команда ждёт.
@@ -295,9 +295,9 @@ issues создаёт `github-actions[bot]`, и GitHub не запускает �
 
 Воркфлоу
 [`.github/workflows/opencode-review.yml`](.github/workflows/opencode-review.yml)
-проверяет каждый pull request независимо от агента, который писал код:
-отдельный прогон, свой контекст и другая модель — `opencode/glm-5.3` вместо
-`opencode/kimi-k3`.
+проверяет каждый pull request независимо от агента, который писал код: отдельный
+прогон, свой контекст и другая модель — `opencode/deepseek-v4-pro` вместо
+`opencode/glm-5.3`.
 
 - **Событие** — `pull_request` с `types: [opened, synchronize, reopened,
   ready_for_review]`: ревью идёт на открытие PR и на каждый новый коммит.
