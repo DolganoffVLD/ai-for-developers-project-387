@@ -18,7 +18,7 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 ## Авторевью OpenCode
 
-`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/glm-5.3` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/glm-5.3` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. До вызова модели шаг на bash проверяет предел запусков на PR (`AUTOREVIEW_MAX_RUNS`, по умолчанию 5); после исчерпания — комментарий с причиной, SHA и ссылкой на лог вместо ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
 
 ## Браузерная проверка
 
