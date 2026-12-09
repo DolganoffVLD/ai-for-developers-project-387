@@ -42,6 +42,18 @@ export function AdminBookingsPage() {
                 <Text size="sm" c="dimmed">
                   {booking.guestName}, {booking.guestEmail}
                 </Text>
+                {booking.guestComment && (
+                  <div>
+                    <Text size="sm" c="dimmed">
+                      Комментарий гостя
+                    </Text>
+                    {/* Обычный текст: разметка не интерпретируется; переводы строк
+                        сохраняются, длинные строки переносятся. */}
+                    <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "break-word" }}>
+                      {booking.guestComment}
+                    </Text>
+                  </div>
+                )}
               </List.Item>
             ))}
           </List>

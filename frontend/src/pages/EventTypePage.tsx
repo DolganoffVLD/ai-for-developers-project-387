@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   TextInput,
+  Textarea,
   Title,
 } from "@mantine/core";
 import { DatePicker } from "@mantine/dates";
@@ -20,6 +21,7 @@ import { Link, useParams } from "react-router";
 import {
   type Booking,
   type BookingErrors,
+  type CreateBookingRequest,
   createBooking,
   getEventType,
   getOwner,
@@ -50,10 +52,13 @@ export function EventTypePage() {
     errors,
     setErrors,
     field: guestField,
-  } = useFormFields<{ guestName: string; guestEmail: string }, BookingErrors>({
-    guestName: "",
-    guestEmail: "",
-  });
+  } = useFormFields<{ guestName: string; guestEmail: string; guestComment: string }, BookingErrors>(
+    {
+      guestName: "",
+      guestEmail: "",
+      guestComment: "",
+    },
+  );
   const [booking, setBooking] = useState<Booking | null>(null);
 
   const mutation = useMutation({
@@ -122,7 +127,15 @@ export function EventTypePage() {
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!slot) return;
-    mutation.mutate({ eventTypeId: id, start: slot.start, ...guest });
+    const body: CreateBookingRequest = {
+      eventTypeId: id,
+      start: slot.start,
+      guestName: guest.guestName,
+      guestEmail: guest.guestEmail,
+    };
+    // Пустой комментарий не отправляем: сервер считает его отсутствующим.
+    if (guest.guestComment !== "") body.guestComment = guest.guestComment;
+    mutation.mutate(body);
   }
 
   const slotError =
@@ -181,6 +194,12 @@ export function EventTypePage() {
                 type="email"
                 autoComplete="email"
                 {...guestField("guestEmail")}
+              />
+              <Textarea
+                label="Комментарий для владельца"
+                description="Необязательно"
+                rows={4}
+                {...guestField("guestComment")}
               />
               <Button
                 type="submit"

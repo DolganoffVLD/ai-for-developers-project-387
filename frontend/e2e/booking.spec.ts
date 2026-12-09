@@ -16,13 +16,16 @@ async function chooseSlot(page: Page) {
   return label;
 }
 
-async function book(page: Page, name: string, email: string) {
+async function book(page: Page, name: string, email: string, comment?: string) {
   await page.getByLabel("Имя").fill(name);
   await page.getByLabel("Почта").fill(email);
+  if (comment !== undefined) {
+    await page.getByLabel("Комментарий для владельца").fill(comment);
+  }
   await page.getByRole("button", { name: "Записаться" }).click();
 }
 
-test("владелец создаёт тип, гость записывается на свободный слот, второй гость на то же время видит конфликт, владелец видит запись в предстоящих", async ({
+test("владелец создаёт тип, гость записывается с комментарием, второй гость на то же время видит конфликт, владелец видит комментарий в предстоящих", async ({
   page,
   browser,
 }) => {
@@ -43,12 +46,17 @@ test("владелец создаёт тип, гость записываетс�
   const slot = await chooseSlot(page);
   expect(await chooseSlot(other)).toBe(slot);
 
-  await book(page, "Анна Смирнова", "anna@example.com");
+  // Первый гость оставляет владельцу многострочный комментарий.
+  const comment = "Обсудить архитектуру бэкенда.\nПришлю схему заранее.";
+  await book(page, "Анна Смирнова", "anna@example.com", comment);
   await expect(page.getByRole("heading", { name: "Вы записаны" })).toBeVisible();
   await expect(page.getByText(title)).toBeVisible();
   await expect(page.getByText(`${slot} по Москве (UTC+3)`)).toBeVisible();
+  // Экран успеха комментарий не показывает.
+  await expect(page.getByText("Пришлю схему заранее")).toHaveCount(0);
 
-  await book(other, "Пётр Иванов", "petr@example.com");
+  // Второй гость оставляет свой комментарий и получает конфликт на то же время.
+  await book(other, "Пётр Иванов", "petr@example.com", "Разобрать текущую архитектуру");
   await expect(other.getByText("Это время уже занято. Выберите другой слот")).toBeVisible();
   // Слоты обновились: занятое время пропало.
   await expect(
@@ -56,17 +64,35 @@ test("владелец создаёт тип, гость записываетс�
       .getByRole("list", { name: "Свободное время" })
       .getByRole("button", { name: slot, exact: true }),
   ).toHaveCount(0);
-  // Гость выбирает другое время — имя и почта остались.
+  // Гость выбирает другое время — имя, почта и комментарий остались.
   await chooseSlot(other);
   await expect(other.getByLabel("Имя")).toHaveValue("Пётр Иванов");
   await expect(other.getByLabel("Почта")).toHaveValue("petr@example.com");
+  await expect(other.getByLabel("Комментарий для владельца")).toHaveValue(
+    "Разобрать текущую архитектуру",
+  );
 
-  // Владелец видит запись первого гостя в «Предстоящих встречах».
+  // Соседний сценарий: третий гость записывается без комментария.
+  await page.goto(`/book/${id}`);
+  await chooseSlot(page);
+  await book(page, "Мария Кузнецова", "maria@example.com");
+  await expect(page.getByRole("heading", { name: "Вы записаны" })).toBeVisible();
+
+  // Владелец видит комментарий первого гостя в «Предстоящих встречах».
   await page.goto("/admin/event-types");
   await page.getByRole("link", { name: "Предстоящие встречи" }).click();
   await expect(page).toHaveURL("/admin/bookings");
-  const item = page.getByRole("listitem").filter({ hasText: title });
-  await expect(item.getByText(`${slot} по Москве (UTC+3)`)).toBeVisible();
-  await expect(item.getByText(`${title}, 30 минут`)).toBeVisible();
-  await expect(item.getByText("Анна Смирнова, anna@example.com")).toBeVisible();
+  const items = page.getByRole("listitem").filter({ hasText: title });
+  // Конфликтная запись второго гостя нигде не сохранилась.
+  await expect(items).toHaveCount(2);
+  const anna = items.filter({ hasText: "Анна Смирнова" });
+  await expect(anna.getByText(`${slot} по Москве (UTC+3)`)).toBeVisible();
+  await expect(anna.getByText(`${title}, 30 минут`)).toBeVisible();
+  await expect(anna.getByText("Анна Смирнова, anna@example.com")).toBeVisible();
+  await expect(anna.getByText("Комментарий гостя")).toBeVisible();
+  await expect(anna.getByText("Обсудить архитектуру бэкенда.")).toBeVisible();
+  await expect(anna.getByText("Пришлю схему заранее.")).toBeVisible();
+  // У записи без комментария нет ни подписи, ни пустого блока.
+  const maria = items.filter({ hasText: "Мария Кузнецова" });
+  await expect(maria.getByText("Комментарий гостя")).toHaveCount(0);
 });

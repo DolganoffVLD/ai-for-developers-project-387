@@ -193,13 +193,20 @@ func (s *Server) CreateBooking(ctx context.Context, request CreateBookingRequest
 		return CreateBooking422JSONResponse{Errors: []FieldError{{Field: "start", Message: BookingStartMessage}}}, nil
 	}
 	end := start.Add(duration)
+	// Комментарий для владельца: необязателен; пробелы по краям обрезаются,
+	// пустая строка означает «без комментария».
+	comment := ""
+	if body.GuestComment != nil {
+		comment = strings.TrimSpace(*body.GuestComment)
+	}
 	row, err := s.queries.CreateBookingIfFree(ctx, db.CreateBookingIfFreeParams{
-		EventTypeID: eventType.ID,
-		StartAt:     start.Unix(),
-		EndAt:       end.Unix(),
-		GuestName:   name,
-		GuestEmail:  strings.ToLower(string(body.GuestEmail)),
-		CreatedAt:   now.Unix(),
+		EventTypeID:  eventType.ID,
+		StartAt:      start.Unix(),
+		EndAt:        end.Unix(),
+		GuestName:    name,
+		GuestEmail:   strings.ToLower(string(body.GuestEmail)),
+		GuestComment: comment,
+		CreatedAt:    now.Unix(),
 	})
 	// Запрос не вставляет бронирование, пересекающее другое, и тогда не возвращает строку.
 	// Проверка и вставка — одна команда SQLite, поэтому это верно и для одновременных
@@ -227,7 +234,7 @@ func (s *Server) ListUpcomingBookings(ctx context.Context, _ ListUpcomingBooking
 }
 
 func bookingFromDB(row db.Booking, eventType db.EventType) Booking {
-	return Booking{
+	booking := Booking{
 		Id:         row.ID,
 		EventType:  eventTypeFromDB(eventType),
 		Start:      time.Unix(row.StartAt, 0).UTC(),
@@ -235,4 +242,8 @@ func bookingFromDB(row db.Booking, eventType db.EventType) Booking {
 		GuestName:  row.GuestName,
 		GuestEmail: row.GuestEmail,
 	}
+	if row.GuestComment != "" {
+		booking.GuestComment = &row.GuestComment
+	}
+	return booking
 }

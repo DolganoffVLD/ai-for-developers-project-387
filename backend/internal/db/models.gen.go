@@ -5,13 +5,14 @@
 package db
 
 type Booking struct {
-	ID          int64
-	EventTypeID string
-	StartAt     int64
-	EndAt       int64
-	GuestName   string
-	GuestEmail  string
-	CreatedAt   int64
+	ID           int64
+	EventTypeID  string
+	StartAt      int64
+	EndAt        int64
+	GuestName    string
+	GuestEmail   string
+	GuestComment string
+	CreatedAt    int64
 }
 
 type EventType struct {

@@ -10,22 +10,23 @@ import (
 )
 
 const createBookingIfFree = `-- name: CreateBookingIfFree :one
-INSERT INTO bookings (event_type_id, start_at, end_at, guest_name, guest_email, created_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6
+INSERT INTO bookings (event_type_id, start_at, end_at, guest_name, guest_email, guest_comment, created_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
 WHERE NOT EXISTS (
   SELECT 1 FROM bookings b
   WHERE b.start_at < ?3 AND ?2 < b.end_at
 )
-RETURNING id, event_type_id, start_at, end_at, guest_name, guest_email, created_at
+RETURNING id, event_type_id, start_at, end_at, guest_name, guest_email, guest_comment, created_at
 `
 
 type CreateBookingIfFreeParams struct {
-	EventTypeID string
-	StartAt     int64
-	EndAt       int64
-	GuestName   string
-	GuestEmail  string
-	CreatedAt   int64
+	EventTypeID  string
+	StartAt      int64
+	EndAt        int64
+	GuestName    string
+	GuestEmail   string
+	GuestComment string
+	CreatedAt    int64
 }
 
 func (q *Queries) CreateBookingIfFree(ctx context.Context, arg CreateBookingIfFreeParams) (Booking, error) {
@@ -35,6 +36,7 @@ func (q *Queries) CreateBookingIfFree(ctx context.Context, arg CreateBookingIfFr
 		arg.EndAt,
 		arg.GuestName,
 		arg.GuestEmail,
+		arg.GuestComment,
 		arg.CreatedAt,
 	)
 	var i Booking
@@ -45,6 +47,7 @@ func (q *Queries) CreateBookingIfFree(ctx context.Context, arg CreateBookingIfFr
 		&i.EndAt,
 		&i.GuestName,
 		&i.GuestEmail,
+		&i.GuestComment,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -162,7 +165,7 @@ func (q *Queries) ListEventTypes(ctx context.Context) ([]EventType, error) {
 }
 
 const listUpcomingBookings = `-- name: ListUpcomingBookings :many
-SELECT b.id, b.event_type_id, b.start_at, b.end_at, b.guest_name, b.guest_email, b.created_at, e.id, e.title, e.description, e.duration_minutes
+SELECT b.id, b.event_type_id, b.start_at, b.end_at, b.guest_name, b.guest_email, b.guest_comment, b.created_at, e.id, e.title, e.description, e.duration_minutes
 FROM bookings b JOIN event_types e ON e.id = b.event_type_id
 WHERE b.end_at > ?1
 ORDER BY b.start_at
@@ -189,6 +192,7 @@ func (q *Queries) ListUpcomingBookings(ctx context.Context, now int64) ([]ListUp
 			&i.Booking.EndAt,
 			&i.Booking.GuestName,
 			&i.Booking.GuestEmail,
+			&i.Booking.GuestComment,
 			&i.Booking.CreatedAt,
 			&i.EventType.ID,
 			&i.EventType.Title,

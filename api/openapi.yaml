@@ -18,6 +18,8 @@ paths:
         имя не из одних пробелов (422, поле `guestName`) и старт допустим — на сетке, в рабочий день,
         внутри рабочих часов и окна, позже текущего момента (422, поле `start`) →
         время не пересекается с другими бронированиями (409).
+        Необязательный комментарий для владельца обрезается по краям; пустая строка означает
+        «без комментария» и не попадает в ответы.
       parameters: []
       responses:
         '201':
@@ -37,6 +39,7 @@ paths:
                 end: '2026-12-07T08:00:00Z'
                 guestName: Анна Смирнова
                 guestEmail: anna@example.com
+                guestComment: Обсудить архитектуру бэкенда, пришлю схему
         '404':
           description: Запрошенного ресурса нет.
           content:
@@ -96,6 +99,7 @@ paths:
                   start: '2026-12-07T07:00:00Z'
                   guestName: Анна Смирнова
                   guestEmail: anna@example.com
+                  guestComment: Обсудить архитектуру бэкенда, пришлю схему
         description: Выбранный слот и данные гостя.
   /api/bookings/upcoming:
     get:
@@ -122,6 +126,7 @@ paths:
                   end: '2026-12-07T08:00:00Z'
                   guestName: Анна Смирнова
                   guestEmail: anna@example.com
+                  guestComment: Обсудить архитектуру бэкенда, пришлю схему
                 - id: 2
                   eventType:
                     id: intro
@@ -375,6 +380,11 @@ components:
           type: string
           description: Почта гостя в нижнем регистре.
           example: anna@example.com
+        guestComment:
+          type: string
+          maxLength: 1000
+          description: Комментарий гостя для владельца; опущен, если гость не оставил его.
+          example: Обсудить архитектуру бэкенда, пришлю схему
       description: 'Бронирование: принятая запись гостя на слот.'
     ConflictError:
       type: object
@@ -419,6 +429,13 @@ components:
           format: email
           description: Почта гостя; хранится в нижнем регистре.
           example: anna@example.com
+        guestComment:
+          type: string
+          maxLength: 1000
+          description: |-
+            Комментарий для владельца: тема и контекст разговора; необязателен.
+            Пробелы по краям обрезаются; пустая строка — комментария нет, в ответах поле опущено.
+          example: Обсудить архитектуру бэкенда, пришлю схему
       description: Данные гостя для записи на слот.
     DayOfWeek:
       type: string
