@@ -48,7 +48,19 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # Прогон связан с PR через поле pull_requests, а после закрытия PR оно
+        # пустеет, поэтому reopen начинает бюджет заново. jobs отдаёт последнюю
+        # попытку прогона, поэтому расход ручного re-run не учитывается. Оба
+        # упрощения приняты: это ручные действия владельца.
         run: |
+          # Опечатка в переменной не должна заглушить ревью на всех PR
+          case "$MAX_RUNS" in
+            '' | *[!0-9]*)
+              echo "::warning title=Предел авторевью::AUTOREVIEW_MAX_RUNS='$MAX_RUNS' — не число, беру 5"
+              MAX_RUNS=5
+              ;;
+          esac
+
           runs=$(gh api --paginate \
             "repos/$GITHUB_REPOSITORY/actions/workflows/opencode-review.yml/runs?event=pull_request&branch=$BRANCH&per_page=100" \
             --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and any(.pull_requests[]; .number == $PR)) | .id")
