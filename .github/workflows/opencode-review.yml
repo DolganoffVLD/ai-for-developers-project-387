@@ -158,13 +158,16 @@ jobs:
             ${{ steps.criteria.outputs.text }}
         run: |
           events="$RUNNER_TEMP/review.jsonl"
-          opencode run --model "$MODEL" --format json "$PROMPT" > "$events"
+          # Код выхода разбираем сами, чтобы при ошибке модели в лог попали
+          # вызовы инструментов и текст ошибки
+          status=0
+          opencode run --model "$MODEL" --format json "$PROMPT" > "$events" || status=$?
 
           # Вызовы инструментов — в лог, чтобы было видно, что читал ревьюер
           jq -r 'select(.type == "tool_use") | "tool: \(.part.tool) \(.part.state.input | tostring | .[0:200])"' "$events"
 
-          if jq -e 'select(.type == "error")' "$events" > /dev/null; then
-            echo "::error title=Авторевью::модель вернула ошибку"
+          if [ "$status" -ne 0 ] || jq -e 'select(.type == "error")' "$events" > /dev/null; then
+            echo "::error title=Авторевью::модель вернула ошибку (код выхода $status)"
             jq -c 'select(.type == "error") | .error' "$events"
             exit 1
           fi
