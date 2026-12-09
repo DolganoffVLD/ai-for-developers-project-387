@@ -67,6 +67,9 @@ Generated, never edit by hand: `api/openapi.yaml`,
   release-please changelog line, so it follows Conventional Commits; the PR
   body becomes the commit body and contains `Closes #N`, which closes the
   ticket and is the squash commit's ticket reference.
+- The PR body follows `.github/pull_request_template.md`: checks, risk with
+  the reason for the chosen depth of verification, and rollback. Review
+  criteria, including the risk table, are in `REVIEW.md`.
 - Do not edit, rename or delete `.github/workflows/hexlet-check.yml`; do not
   rename the repository; never commit secrets or `.env` files.
 - Never disable a lint rule to get a change through. An exception is narrow

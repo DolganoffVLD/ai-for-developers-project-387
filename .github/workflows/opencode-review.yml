@@ -1,0 +1,91 @@
+name: opencode-review
+
+# Независимое авторевью каждого PR агентом OpenCode: отдельный прогон и другая
+# модель, чем у агента, который пишет код. Критерии — REVIEW.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Новый коммит в PR отменяет ревью устаревшего head
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    # Черновики не ревьюим, ревью придёт с ready_for_review. PR из fork не
+    # получают секретов, поэтому их тоже пропускаем.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Ревьюер читает код и issues и пишет замечания в PR; коммитить не может
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Критерии берём из базовой ветки, чтобы PR не мог ослабить собственное
+      # ревью. Если в базе REVIEW.md ещё нет (PR, который его добавляет), — из PR.
+      - name: Критерии ревью из базовой ветки
+        id: criteria
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch -q --depth=1 origin "$BASE_SHA"
+          {
+            echo "text<<REVIEW_MD_EOF"
+            git show "$BASE_SHA:REVIEW.md" 2>/dev/null || cat REVIEW.md
+            echo "REVIEW_MD_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Авторевью
+        uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
+        env:
+          # Ключ OpenCode Zen (курсовой ключ Хекслета)
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # Комментарии от github-actions[bot] токеном воркфлоу: они не
+          # запускают другие воркфлоу, в том числе агента по /oc
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          # Не kimi-k3, на которой агент пишет код: у ревьюера свои слепые пятна
+          model: opencode/glm-5.3
+          use_github_token: true
+          # Сессию агента не публикуем по открытой ссылке
+          share: "false"
+          prompt: |
+            You are an independent reviewer of pull request
+            #${{ github.event.pull_request.number }} at head commit
+            ${{ github.event.pull_request.head.sha }}. You did not write this
+            code. Review it against the criteria below and against the spec.
+
+            1. Read the PR title and body (`gh pr view`), the diff
+               (`gh pr diff`) and the files around the changed lines.
+            2. Find the spec and tickets the PR closes and read them with
+               `gh issue view`. Check each acceptance criterion and scenario.
+            3. Post findings tied to a specific line as one review with
+               inline comments: `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews`
+               with `commit_id` set to the head commit above, `event` set to
+               COMMENT and a `comments` array of `path`, `line`, `side`
+               RIGHT and `body`. Skip this step if no finding has a line.
+            4. Your final reply is posted as the general PR comment. Write it
+               in Russian: the head commit, a verdict (можно мержить / нужны
+               правки), the spec check per acceptance criterion, findings
+               without a line, and whether the stated risk and checks match
+               the change.
+
+            Do not modify files, create commits, branches or issues, approve
+            or request changes, or post other comments.
+
+            Review criteria (REVIEW.md from the base branch):
+
+            ${{ steps.criteria.outputs.text }}

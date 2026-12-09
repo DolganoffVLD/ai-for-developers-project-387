@@ -291,6 +291,36 @@ issues создаёт `github-actions[bot]`, и GitHub не запускает �
 с `ready-for-agent` пропущен
 ([прогон](https://github.com/DolganoffVLD/ai-for-developers-project-387/actions/runs/48090111604)).
 
+### Авторевью pull request
+
+Воркфлоу
+[`.github/workflows/opencode-review.yml`](.github/workflows/opencode-review.yml)
+проверяет каждый pull request независимо от агента, который писал код:
+отдельный прогон, свой контекст и другая модель — `opencode/glm-5.3` вместо
+`opencode/kimi-k3`.
+
+- **Событие** — `pull_request` с `types: [opened, synchronize, reopened,
+  ready_for_review]`: ревью идёт на открытие PR и на каждый новый коммит.
+  Черновики и PR из fork пропускаются.
+- **Критерии** — [`REVIEW.md`](REVIEW.md): сверка со спецификацией и тикетами
+  из `Closes #N`, правила календаря, контракт, тесты и соответствие риска
+  проверкам. Воркфлоу передаёт файл ревьюеру прямо в `prompt` и берёт его из
+  базовой ветки, чтобы PR не мог ослабить собственное ревью.
+- **Результат** — общий комментарий с вердиктом, проверкой каждого критерия
+  приёмки и head SHA, а замечания к конкретным строкам — комментариями в diff.
+  Ревьюер не одобряет PR и не блокирует его: решение о мерже принимает
+  человек.
+- **Запуск** — тайм-аут 15 минут. Новый коммит отменяет идущее ревью
+  устаревшего head (`concurrency` с `cancel-in-progress: true`).
+- **Права** — `contents: read`, `issues: read`, `pull-requests: write`.
+  Ревьюер работает токеном воркфлоу (`use_github_token`), поэтому его
+  комментарии от `github-actions[bot]` не запускают агента по `/oc`.
+
+Описание PR заполняется по шаблону
+[`.github/pull_request_template.md`](.github/pull_request_template.md):
+проверки, риск с обоснованием глубины проверки по последствиям ошибки и
+способ отката.
+
 ## Браузерная проверка pull request
 
 Воркфлоу
