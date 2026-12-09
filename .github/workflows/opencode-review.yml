@@ -100,23 +100,36 @@ jobs:
             echo "REVIEW_MD_EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # OpenCode CLI вместо GitHub-action: action для pull_request требует права
+      # записи у автора события, а у PR агента автор — GitHub App
+      # opencode-agent без прав коллаборатора (#33)
+      # Бинарник релиза с закреплённой SHA-256, а не скрипт установки без проверки
+      - name: Установить OpenCode
+        if: steps.budget.outputs.allowed == 'true'
+        env:
+          URL: https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz
+          SHA256: 47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/opencode.tar.gz" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/opencode"
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+          echo "$RUNNER_TEMP/opencode" >> "$GITHUB_PATH"
+
+      # Имя шага «Авторевью» использует подсчёт предела запусков
       - name: Авторевью
         if: steps.budget.outputs.allowed == 'true'
-        uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
         env:
           # Ключ OpenCode Zen (курсовой ключ Хекслета)
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           # Комментарии от github-actions[bot] токеном воркфлоу: они не
           # запускают другие воркфлоу, в том числе агента по /oc
-          GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-        with:
           # Не glm-5.3, на которой агент пишет код: у ревьюера свои слепые пятна
-          model: opencode/deepseek-v4-pro
-          use_github_token: true
-          # Сессию агента не публикуем по открытой ссылке
-          share: "false"
-          prompt: |
+          MODEL: opencode/deepseek-v4-pro
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PROMPT: |
             You are an independent reviewer of pull request
             #${{ github.event.pull_request.number }} at head commit
             ${{ github.event.pull_request.head.sha }}. You did not write this
@@ -143,3 +156,24 @@ jobs:
             Review criteria (REVIEW.md from the base branch):
 
             ${{ steps.criteria.outputs.text }}
+        run: |
+          events="$RUNNER_TEMP/review.jsonl"
+          opencode run --model "$MODEL" --format json "$PROMPT" > "$events"
+
+          # Вызовы инструментов — в лог, чтобы было видно, что читал ревьюер
+          jq -r 'select(.type == "tool_use") | "tool: \(.part.tool) \(.part.state.input | tostring | .[0:200])"' "$events"
+
+          if jq -e 'select(.type == "error")' "$events" > /dev/null; then
+            echo "::error title=Авторевью::модель вернула ошибку"
+            jq -c 'select(.type == "error") | .error' "$events"
+            exit 1
+          fi
+
+          # Итоговый ответ — последний текстовый блок модели
+          reply=$(jq -rs '[.[] | select(.type == "text") | .part.text] | last // ""' "$events")
+          if [ -z "$reply" ]; then
+            echo "::error title=Авторевью::модель не дала итогового ответа"
+            exit 1
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "$(printf '%s\n\n[Лог авторевью](%s)' "$reply" "$RUN_URL")"

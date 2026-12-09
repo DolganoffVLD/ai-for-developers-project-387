@@ -18,7 +18,7 @@ The hexlet-check.yml file is responsible for running these tests - do not delete
 
 ## Авторевью OpenCode
 
-`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/deepseek-v4-pro` — не та, что пишет код. Критерии из `REVIEW.md` базовой ветки передаются в `prompt`; ревьюер оставляет общий комментарий и комментарии к строкам diff токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. До вызова модели шаг на bash проверяет предел запусков на PR (`AUTOREVIEW_MAX_RUNS`, по умолчанию 5); после исчерпания — комментарий с причиной, SHA и ссылкой на лог вместо ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
+`opencode-review.yml` запускает независимое авторевью на каждый pull request (`pull_request`: `opened`, `synchronize`, `reopened`, `ready_for_review`), кроме черновиков и PR из fork. Модель `opencode/deepseek-v4-pro` — не та, что пишет код. Модель запускается OpenCode CLI (`opencode run --format json`, бинарник 1.19.6 со сверкой SHA-256), а не GitHub-action: action отказывает PR, открытым GitHub App агента. Критерии из `REVIEW.md` базовой ветки передаются в prompt; итоговый ответ воркфлоу публикует общим комментарием, комментарии к строкам diff ревьюер оставляет сам, всё токеном воркфлоу. Тайм-аут 15 минут, новый коммит отменяет устаревшее ревью. До вызова модели шаг на bash проверяет предел запусков на PR (`AUTOREVIEW_MAX_RUNS`, по умолчанию 5); после исчерпания — комментарий с причиной, SHA и ссылкой на лог вместо ревью. Подробности — в разделе «Агент в GitHub» корневого `README.md`.
 
 ## Браузерная проверка
 
