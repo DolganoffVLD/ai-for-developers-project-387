@@ -22,8 +22,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Ревьюер читает код и issues и пишет замечания в PR; коммитить не может
+    # Ревьюер читает код и issues и пишет замечания в PR; коммитить не может.
+    # actions: read — для подсчёта прошлых прогонов в шаге предела.
     permissions:
+      actions: read
       contents: read
       issues: read
       pull-requests: write
@@ -33,10 +35,61 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # Предел запусков модели на один PR проверяется кодом до вызова модели.
+      # Считаются прошлые прогоны этого PR, где шаг «Авторевью» начинался, —
+      # в том числе отменённые новым коммитом и ещё идущие: модель в них уже
+      # работала.
+      - name: Предел запусков на PR
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_RUNS: ${{ vars.AUTOREVIEW_MAX_RUNS || '5' }}
+          BRANCH: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # Прогон связан с PR через поле pull_requests, а после закрытия PR оно
+        # пустеет, поэтому reopen начинает бюджет заново. jobs отдаёт последнюю
+        # попытку прогона, поэтому расход ручного re-run не учитывается. Оба
+        # упрощения приняты: это ручные действия владельца.
+        run: |
+          # Опечатка в переменной не должна заглушить ревью на всех PR
+          case "$MAX_RUNS" in
+            '' | *[!0-9]*)
+              echo "::warning title=Предел авторевью::AUTOREVIEW_MAX_RUNS='$MAX_RUNS' — не число, беру 5"
+              MAX_RUNS=5
+              ;;
+          esac
+
+          runs=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/opencode-review.yml/runs?event=pull_request&branch=$BRANCH&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and any(.pull_requests[]; .number == $PR)) | .id")
+          used=0
+          for id in $runs; do
+            started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+              --jq '[.jobs[].steps[]? | select(.name == "Авторевью" and .started_at != null and .conclusion != "skipped")] | length')
+            used=$((used + started))
+          done
+
+          if [ "$used" -ge "$MAX_RUNS" ]; then
+            msg="Авторевью не запущено: исчерпан предел запусков на PR — $used из $MAX_RUNS. Head: $HEAD_SHA."
+            echo "::warning title=Предел авторевью::$msg Логи: $RUN_URL"
+            echo "$msg Логи: $RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$(printf '%s\n\n%s\n\n%s' \
+              "**Авторевью не запущено:** исчерпан предел запусков модели на этот PR — $used из $MAX_RUNS." \
+              "Head SHA: \`$HEAD_SHA\`. Модель не вызывалась. [Логи прогона]($RUN_URL)" \
+              "Предел задаёт переменная репозитория \`AUTOREVIEW_MAX_RUNS\`; решение о дальнейшей проверке — за человеком.")"
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Авторевью $((used + 1)) из $MAX_RUNS для $HEAD_SHA"
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Критерии берём из базовой ветки, чтобы PR не мог ослабить собственное
       # ревью. Если в базе REVIEW.md ещё нет (PR, который его добавляет), — из PR.
       - name: Критерии ревью из базовой ветки
         id: criteria
+        if: steps.budget.outputs.allowed == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -48,6 +101,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Авторевью
+        if: steps.budget.outputs.allowed == 'true'
         uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
         env:
           # Ключ OpenCode Zen (курсовой ключ Хекслета)
