@@ -73,10 +73,11 @@ jobs:
                 | map($r.audits[.]) | map(select(.score != null and .score < 1))
                 | map({key: "lighthouse:\(.id)", title, score, description,
                        items: [(.details.items // [])[:5][] | (.node.snippet // .url // .source.url // empty)]}))
-              + (if $r.categories.performance.score < 0.9 then
+              + (if ($r.categories.performance.score // 1) < 0.9 then
                   [{key: "lighthouse:performance-score", title: "Performance score below 0.9",
                     score: $r.categories.performance.score, description: "", items: []}]
                 else [] end)' "$OUT/lighthouse.json" > "$OUT/findings.json"
+          echo "count=$(jq length "$OUT/findings.json")" >> "$GITHUB_OUTPUT"
           {
             echo "## Аудит $APP_URL"
             echo
@@ -87,8 +88,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Бинарник релиза с закреплённой SHA-256, как в opencode-review.yml
+      # Без находок модель не вызываем
       - name: Установить OpenCode
-        if: steps.findings.outcome == 'success'
+        if: steps.findings.outputs.count > 0
         env:
           URL: https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz
           SHA256: 47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057
@@ -100,7 +102,7 @@ jobs:
           echo "$RUNNER_TEMP/opencode" >> "$GITHUB_PATH"
 
       - name: Агент разбирает находки
-        if: steps.findings.outcome == 'success'
+        if: steps.findings.outputs.count > 0
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: opencode/deepseek-v4-pro
