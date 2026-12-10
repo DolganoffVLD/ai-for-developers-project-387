@@ -1,0 +1,193 @@
+name: audit
+
+# Плановый аудит работающего приложения: Lighthouse CI снимает отчёт со
+# страницы APP_URL, агент OpenCode сверяет находки с issues и заводит issue
+# только по новой находке. Отчёт и вывод агента — артефакт прогона.
+on:
+  # Раз в сутки; GitHub может задержать или пропустить запуск по расписанию
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+# Аудиты не идут параллельно: два агента могли бы завести одинаковые issues.
+# Текущий прогон не отменяется, следующий ждёт в очереди.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Агент читает и создаёт issues токеном воркфлоу; код не нужен, поэтому
+    # без checkout и без contents: write — отчёты не могут попасть в коммиты.
+    permissions:
+      issues: write
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      OUT: ${{ github.workspace }}/audit
+    steps:
+      - name: Подготовить каталог отчёта
+        run: mkdir -p "$OUT"
+
+      # Нет данных — не то же самое, что нет дефектов: при недоступном
+      # приложении агент не запускается, а прогон падает в последнем шаге
+      - name: Доступность приложения
+        id: reach
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "reason=переменная репозитория APP_URL не задана" >> "$GITHUB_OUTPUT"
+          elif ! code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "$APP_URL"); then
+            echo "reason=$APP_URL не отвечает" >> "$GITHUB_OUTPUT"
+          elif [ "$code" != 200 ]; then
+            echo "reason=$APP_URL ответил HTTP $code" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lighthouse CI
+        id: lighthouse
+        if: steps.reach.outputs.ok == 'true'
+        run: |
+          npx -y @lhci/cli@0.15.1 collect --url="$APP_URL" --numberOfRuns=1 \
+            --settings.chromeFlags="--headless=new --no-sandbox"
+          cp .lighthouseci/lhr-*.json "$OUT/lighthouse.json"
+          cp .lighthouseci/lhr-*.html "$OUT/lighthouse.html"
+
+      # Находка — проваленный аудит Lighthouse, влияющий на оценку категории.
+      # Метрики скорости колеблются от прогона к прогону, поэтому
+      # производительность — одна находка при оценке категории ниже 0.9.
+      # Ключ находки lighthouse:<id аудита> агент ищет в issues.
+      - name: Находки
+        id: findings
+        if: steps.lighthouse.outcome == 'success'
+        run: |
+          jq '. as $r
+            | ([.categories[] | select(.id != "performance") | .auditRefs[]
+                | select(.weight > 0) | .id] | unique
+                | map($r.audits[.]) | map(select(.score != null and .score < 1))
+                | map({key: "lighthouse:\(.id)", title, score, description,
+                       items: [(.details.items // [])[:5][] | (.node.snippet // .url // .source.url // empty)]}))
+              + (if $r.categories.performance.score < 0.9 then
+                  [{key: "lighthouse:performance-score", title: "Performance score below 0.9",
+                    score: $r.categories.performance.score, description: "", items: []}]
+                else [] end)' "$OUT/lighthouse.json" > "$OUT/findings.json"
+          {
+            echo "## Аудит $APP_URL"
+            echo
+            jq -r '.categories | to_entries[] | "- \(.key): \(.value.score)"' "$OUT/lighthouse.json"
+            echo
+            echo "Находки: $(jq length "$OUT/findings.json")"
+            jq -r '.[] | "- `\(.key)` — \(.title)"' "$OUT/findings.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Бинарник релиза с закреплённой SHA-256, как в opencode-review.yml
+      - name: Установить OpenCode
+        if: steps.findings.outcome == 'success'
+        env:
+          URL: https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz
+          SHA256: 47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/opencode.tar.gz" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/opencode"
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+          echo "$RUNNER_TEMP/opencode" >> "$GITHUB_PATH"
+
+      - name: Агент разбирает находки
+        if: steps.findings.outcome == 'success'
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          MODEL: opencode/deepseek-v4-pro
+          PROMPT: |
+            You triage the findings of a scheduled Lighthouse audit of the
+            running app ${{ vars.APP_URL }} for the GitHub repository
+            ${{ github.repository }}. Audit run: ${{ env.RUN_URL }}.
+
+            Findings are in audit/findings.json: an array of objects with
+            `key`, `title`, `score`, `description` and sample `items`. The full
+            report is audit/lighthouse.json. Use `gh` (already authenticated
+            for this repository) for all GitHub operations.
+
+            1. List every existing audit issue once:
+               `gh issue list --label audit --state all --limit 200 --json number,title,state,stateReason,body,url`.
+               An issue matches a finding when its body contains the line
+               `audit-key: <key>` with the finding's key.
+            2. For each finding decide:
+               - an OPEN matching issue exists: do nothing, it is already tracked;
+               - only CLOSED matching issues with stateReason NOT_PLANNED: do
+                 nothing, the owner decided not to fix it;
+               - the newest matching issue is CLOSED as COMPLETED: the problem
+                 came back after a fix. Find the fixing PR with
+                 `gh issue view <n> --json closedByPullRequestsReferences` and
+                 create a regression issue (step 3) titled
+                 `Регрессия аудита: <short Russian title>` that links the old
+                 issue and the fixing PR, or says no fixing PR was linked;
+               - no matching issue: create a new issue (step 3) titled
+                 `Аудит: <short Russian title>`.
+            3. Create issues with `gh issue create --label audit --title ... --body ...`.
+               Write the body in Russian: what is wrong, the score, up to
+               five affected elements or URLs from `items`, why it matters
+               and how to fix it, a link to the audit run, and as the last
+               line exactly `audit-key: <key>`. Create at most one issue per
+               finding and never more than one issue with the same key.
+            4. Your final reply is saved as the audit report. Write it in
+               Russian as a Markdown table: key, decision (новая / уже есть /
+               регрессия / не будет исправлено) and the issue link.
+
+            Do not edit files, comment on, close, reopen or relabel existing
+            issues, and do not touch pull requests.
+        run: |
+          events="$OUT/agent-events.jsonl"
+          # Код выхода разбираем сами, чтобы при ошибке модели лог сохранился
+          status=0
+          opencode run --model "$MODEL" --format json "$PROMPT" > "$events" || status=$?
+
+          # Вызовы инструментов — в лог прогона
+          jq -r 'select(.type == "tool_use") | "tool: \(.part.tool) \(.part.state.input | tostring | .[0:300])"' "$events"
+
+          if [ "$status" -ne 0 ] || jq -e 'select(.type == "error")' "$events" > /dev/null; then
+            echo "::error title=Аудит::модель вернула ошибку (код выхода $status)"
+            jq -c 'select(.type == "error") | .error' "$events"
+            exit 1
+          fi
+
+          jq -rs '[.[] | select(.type == "text") | .part.text] | last // ""' "$events" > "$OUT/agent-report.md"
+          { echo "## Вывод агента"; echo; cat "$OUT/agent-report.md"; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Проверка кодом, а не на слово агента: у одного ключа не больше одного
+      # открытого issue
+      - name: Нет дублей
+        if: steps.findings.outcome == 'success'
+        run: |
+          dups=$(gh issue list --label audit --state open --limit 200 --json number,body \
+            --jq '[.[] | {number, key: (.body | capture("audit-key: (?<k>\\S+)").k? // null)}
+                  | select(.key)] | group_by(.key) | map(select(length > 1))
+                  | map("\(.[0].key): " + (map("#\(.number)") | join(", "))) | .[]')
+          if [ -n "$dups" ]; then
+            echo "::error title=Дубли аудита::$dups"
+            exit 1
+          fi
+          echo "Дублей нет"
+
+      - name: Нет данных
+        if: always() && steps.findings.outcome != 'success'
+        env:
+          REASON: ${{ steps.reach.outputs.reason || 'Lighthouse не снял отчёт' }}
+        run: |
+          msg="Нет данных: $REASON. Это не подтверждает, что прежние находки исправлены; issues не менялись."
+          echo "$msg" | tee "$OUT/no-data.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Аудит без данных::$msg"
+          exit 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: audit-${{ github.run_id }}
+          path: audit/
+          retention-days: 30
