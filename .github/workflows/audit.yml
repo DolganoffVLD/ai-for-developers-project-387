@@ -175,8 +175,10 @@ jobs:
           fi
           echo "Дублей нет"
 
+      # Только отсутствие отчёта: падение jq или агента — ошибка своего шага,
+      # а не «нет данных»
       - name: Нет данных
-        if: always() && steps.findings.outcome != 'success'
+        if: always() && steps.lighthouse.outcome != 'success'
         env:
           REASON: ${{ steps.reach.outputs.reason || 'Lighthouse не снял отчёт' }}
         run: |
