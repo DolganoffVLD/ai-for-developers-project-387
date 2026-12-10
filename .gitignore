@@ -12,3 +12,7 @@ data/
 .playwright-mcp/
 # Кэш проверки типов TypeScript (tsc -b)
 *.tsbuildinfo
+
+# Отчёты планового аудита (audit.yml) и Lighthouse CI
+audit/
+.lighthouseci/
