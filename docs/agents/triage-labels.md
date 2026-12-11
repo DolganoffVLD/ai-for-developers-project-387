@@ -16,3 +16,5 @@ corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually
 use.
+
+<!-- Проверка бюджета агента (#43), PR закрывается без мержа -->
