@@ -377,7 +377,30 @@ merge-коммит.
   с текущим head PR (`gh pr view <N> --json headRefOid`).
 - **Запуск** — `pull_request` с `types: [opened, synchronize, reopened,
   ready_for_review]`, тайм-аут 20 минут, новый коммит отменяет проверку
-  устаревшего head. Права — `contents: read`.
+  устаревшего head. На ветке release-PR проверку запускает release-please
+  через `workflow_dispatch`. Права — `contents: read`.
+
+## Защита main
+
+Изменения попадают в `main` только через pull request, и мерж возможен
+только при зелёном CI. Правило — ruleset
+[«main: обязательный CI»](https://github.com/DolganoffVLD/ai-for-developers-project-387/rules)
+(репозиторий публичный, rulesets доступны на бесплатном тарифе):
+
+- **Pull request обязателен** — прямой push в `main` запрещён, как и
+  удаление ветки и force push.
+- **Обязательные проверки** — `check` (`mise run check`: тесты, линтеры, e2e,
+  сгенерированный код) и `browser` (браузерная проверка). Ветка PR должна быть
+  актуальной относительно `main`: проверки проходят на том коде, который
+  будет смержен.
+- **Без обхода** — исключений нет, в том числе для владельца.
+- **Release-PR** — release-please открывает его токеном воркфлоу, на который
+  GitHub не запускает воркфлоу, поэтому release-please сам запускает
+  `check.yml` и `browser-check.yml` на ветке release-PR.
+
+Авторевью (`review`) и тесты Хекслета (`build`) не обязательны: авторевью
+штатно останавливается по пределу запусков, а решение о мерже по нему
+принимает человек.
 
 ## Плановый аудит приложения
 
@@ -484,8 +507,9 @@ Git-хуки ставятся при `mise install`: перед коммитом
 Релизы готовит [release-please](https://github.com/googleapis/release-please):
 после каждого слияния в `main` он открывает или обновляет release-PR с
 `CHANGELOG.md` по коммитам `feat`, `fix`, `perf` и `revert` и запускает на нём
-те же проверки. Слияние release-PR создаёт тег `vX.Y.Z` и GitHub Release;
-версии начинаются с 0.1.0. Настройки — в `release-please-config.json`.
+обязательные проверки `check` и `browser`. Слияние release-PR создаёт тег
+`vX.Y.Z` и GitHub Release; версии начинаются с 0.1.0. Настройки — в
+`release-please-config.json`.
 
 ---
 

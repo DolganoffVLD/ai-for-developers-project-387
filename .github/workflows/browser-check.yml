@@ -6,10 +6,14 @@ name: browser-check
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Release-PR создаёт release-please токеном воркфлоу, а такие события
+  # pull_request не запускают; release-please запускает проверку на ветке
+  # release-PR сам, иначе обязательная проверка browser не придёт
+  workflow_dispatch:
 
 # Новый коммит в PR отменяет проверку устаревшего head
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # При workflow_dispatch проверяется последний коммит ветки
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       # Проверяем ровно head PR, а не merge-коммит, чтобы SHA в артефакте
       # совпадал с тем, что мержат
@@ -54,7 +59,7 @@ jobs:
         run: |
           mkdir -p browser-check
           {
-            echo "# Браузерная проверка PR #$PR"
+            echo "# Браузерная проверка ${PR:+PR #$PR}${PR:-ветки $GITHUB_REF_NAME}"
             echo
             echo "- Результат: $OUTCOME"
             echo "- Head SHA: $HEAD_SHA"

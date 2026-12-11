@@ -33,4 +33,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.release.outputs.pr }}
-        run: gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref "$(jq -r .headBranchName <<<"$PR")"
+        # check и browser — обязательные проверки main
+        run: |
+          branch=$(jq -r .headBranchName <<<"$PR")
+          gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          gh workflow run browser-check.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
