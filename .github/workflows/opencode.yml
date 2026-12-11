@@ -1,4 +1,7 @@
 name: opencode
+# Номер issue или PR в имени прогона — по нему шаг «Бюджет запусков» находит
+# прошлые прогоны этого номера
+run-name: "opencode #${{ github.event.issue.number || github.event.pull_request.number }}"
 
 # Агент OpenCode отвечает на команду /oc или /opencode в комментариях к issue
 # и PR. Только новые комментарии: правка или удаление комментария агента не
@@ -24,7 +27,8 @@ jobs:
   opencode:
     # Команда от доверенного участника, не от бота. Комментарий к PR из fork от
     # постороннего отсекает author_association, ревью-комментарии к PR из fork
-    # не обрабатываются вовсе.
+    # не обрабатываются вовсе. Ветку PR для команды в общем обсуждении
+    # проверяет шаг «Происхождение ветки PR»: в событии issue_comment её нет.
     if: >-
       (contains(github.event.comment.body, '/oc') ||
         contains(github.event.comment.body, '/opencode')) &&
@@ -41,12 +45,98 @@ jobs:
     # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
     # opencode-agent, который action получает через OIDC. Токен воркфлоу
     # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
+    # actions: read и pull-requests: read — для шагов проверки до вызова модели.
     permissions:
+      actions: read
       contents: read
       id-token: write
       issues: write
+      pull-requests: read
+    env:
+      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # Проверки до ключа и модели идут первыми и без кода репозитория. Для
+      # команды в общем обсуждении PR ветку берём из API: из fork ключ не
+      # передаём. Head SHA нужен шагу бюджета; у issue это SHA main.
+      - name: Происхождение ветки PR
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_ISSUE_PR: ${{ github.event.issue.pull_request != null }}
+          REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request_review_comment ]; then
+            # Fork для комментария у строки diff отсекает if задания
+            sha=$REVIEW_HEAD_SHA
+          elif [ "$IS_ISSUE_PR" = true ]; then
+            # Ошибка API роняет шаг: не запускаем агента, не зная, откуда ветка
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER")
+            head_repo=$(jq -r '.head.repo.full_name // ""' <<<"$pr")
+            sha=$(jq -r .head.sha <<<"$pr")
+            if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
+              msg="Агент не запущен (fork): ветка PR #$NUMBER из '${head_repo:-удалённого репозитория}', ключ OpenCode не передаётся."
+              echo "::warning title=Происхождение ветки::$msg"
+              echo "$msg Логи: $RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            sha=$GITHUB_SHA
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "allowed=true" >> "$GITHUB_OUTPUT"
+
+      # Предел запусков модели на один issue или PR. Считаются прошлые прогоны
+      # этого номера, где шаг «Агент» начинался, во всех попытках (filter=all):
+      # отменённые, упавшие по тайм-ауту, перезапущенные через Re-run и ещё
+      # идущие — модель в них уже работала. Текущий прогон тоже в списке: при
+      # Re-run считаются его прошлые попытки, а шаг «Агент» текущей ещё не
+      # начат. Прогоны, где задание пропущено по if (комментарий без команды),
+      # не запрашиваем. Причину остановки публикует этот же шаг, без модели.
+      - name: Бюджет запусков
+        id: budget
+        if: steps.origin.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_RUNS: ${{ vars.AGENT_MAX_RUNS || '5' }}
+          HEAD_SHA: ${{ steps.origin.outputs.sha }}
+          RUN_NAME: "opencode #${{ github.event.issue.number || github.event.pull_request.number }}"
+        run: |
+          # Опечатка в переменной не должна заглушить агента
+          case "$MAX_RUNS" in
+            '' | *[!0-9]*)
+              echo "::warning title=Бюджет агента::AGENT_MAX_RUNS='$MAX_RUNS' — не число, беру 5"
+              MAX_RUNS=5
+              ;;
+          esac
+
+          runs=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/opencode.yml/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.display_title == \"$RUN_NAME\" and .conclusion != \"skipped\") | .id")
+          used=0
+          for id in $runs; do
+            started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
+              --jq '[.jobs[].steps[]? | select(.name == "Агент" and .started_at != null and .conclusion != "skipped")] | length')
+            used=$((used + started))
+          done
+
+          if [ "$used" -ge "$MAX_RUNS" ]; then
+            msg="Агент не запущен (limit_exhausted): исчерпан предел запусков модели на #$NUMBER — $used из $MAX_RUNS. Head SHA: $HEAD_SHA."
+            echo "::warning title=Бюджет агента::$msg Логи: $RUN_URL"
+            echo "$msg Логи: $RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --silent -f body="$(printf '%s\n\n%s\n\n%s' \
+              "**Агент не запущен** (\`limit_exhausted\`): исчерпан предел запусков модели на #$NUMBER — $used из $MAX_RUNS." \
+              "Head SHA: \`$HEAD_SHA\`. Модель не вызывалась. [Логи прогона]($RUN_URL)" \
+              "Предел задаёт переменная репозитория \`AGENT_MAX_RUNS\`; решение о дальнейшей работе — за человеком.")"
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Запуск агента $((used + 1)) из $MAX_RUNS на #$NUMBER, head $HEAD_SHA"
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.budget.outputs.allowed == 'true'
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -54,8 +144,10 @@ jobs:
       # Инструменты проекта для mise run check, как в check.yml: mise install
       # ставит инструменты, npm-зависимости и браузер Playwright
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        if: steps.budget.outputs.allowed == 'true'
 
       - name: Системные зависимости браузера для e2e
+        if: steps.budget.outputs.allowed == 'true'
         run: npm exec -w frontend -- playwright install-deps chromium
 
       # Скиллы Мэтта Покока из первого проекта — та же версия, что у
@@ -63,6 +155,7 @@ jobs:
       # скиллы проекта в .agents/skills; берём только опубликованные в плагине
       # и прячем их от git, чтобы агент не закоммитил их.
       - name: Установить скиллы
+        if: steps.budget.outputs.allowed == 'true'
         shell: bash
         env:
           SRC: ${{ runner.temp }}/mattpocock-skills
@@ -76,7 +169,10 @@ jobs:
           echo ".agents/skills/" >> .git/info/exclude
           ls .agents/skills
 
-      - uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
+      # Имя шага «Агент» использует подсчёт бюджета запусков
+      - name: Агент
+        if: steps.budget.outputs.allowed == 'true'
+        uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
         env:
           # Ключ OpenCode Zen (курсовой ключ Хекслета)
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

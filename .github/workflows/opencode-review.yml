@@ -36,9 +36,9 @@ jobs:
           persist-credentials: false
 
       # Предел запусков модели на один PR проверяется кодом до вызова модели.
-      # Считаются прошлые прогоны этого PR, где шаг «Авторевью» начинался, —
-      # в том числе отменённые новым коммитом и ещё идущие: модель в них уже
-      # работала.
+      # Считаются прогоны этого PR, где шаг «Авторевью» начинался, во всех
+      # попытках (filter=all) — в том числе отменённые новым коммитом,
+      # перезапущенные через Re-run и ещё идущие: модель в них уже работала.
       - name: Предел запусков на PR
         id: budget
         env:
@@ -49,9 +49,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # Прогон связан с PR через поле pull_requests, а после закрытия PR оно
-        # пустеет, поэтому reopen начинает бюджет заново. jobs отдаёт последнюю
-        # попытку прогона, поэтому расход ручного re-run не учитывается. Оба
-        # упрощения приняты: это ручные действия владельца.
+        # пустеет, поэтому reopen начинает бюджет заново. Упрощение принято:
+        # это ручное действие владельца. Текущий прогон тоже в списке: при
+        # Re-run считаются его прошлые попытки, а шаг «Авторевью» текущей ещё
+        # не начат.
         run: |
           # Опечатка в переменной не должна заглушить ревью на всех PR
           case "$MAX_RUNS" in
@@ -63,20 +64,20 @@ jobs:
 
           runs=$(gh api --paginate \
             "repos/$GITHUB_REPOSITORY/actions/workflows/opencode-review.yml/runs?event=pull_request&branch=$BRANCH&per_page=100" \
-            --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and any(.pull_requests[]; .number == $PR)) | .id")
+            --jq ".workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | .id")
           used=0
           for id in $runs; do
-            started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+            started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
               --jq '[.jobs[].steps[]? | select(.name == "Авторевью" and .started_at != null and .conclusion != "skipped")] | length')
             used=$((used + started))
           done
 
           if [ "$used" -ge "$MAX_RUNS" ]; then
-            msg="Авторевью не запущено: исчерпан предел запусков на PR — $used из $MAX_RUNS. Head: $HEAD_SHA."
+            msg="Авторевью не запущено (limit_exhausted): исчерпан предел запусков на PR — $used из $MAX_RUNS. Head: $HEAD_SHA."
             echo "::warning title=Предел авторевью::$msg Логи: $RUN_URL"
             echo "$msg Логи: $RUN_URL" >> "$GITHUB_STEP_SUMMARY"
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$(printf '%s\n\n%s\n\n%s' \
-              "**Авторевью не запущено:** исчерпан предел запусков модели на этот PR — $used из $MAX_RUNS." \
+              "**Авторевью не запущено** (\`limit_exhausted\`): исчерпан предел запусков модели на этот PR — $used из $MAX_RUNS." \
               "Head SHA: \`$HEAD_SHA\`. Модель не вызывалась. [Логи прогона]($RUN_URL)" \
               "Предел задаёт переменная репозитория \`AUTOREVIEW_MAX_RUNS\`; решение о дальнейшей проверке — за человеком.")"
             echo "allowed=false" >> "$GITHUB_OUTPUT"
