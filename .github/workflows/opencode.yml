@@ -24,7 +24,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  opencode:
+  # Проверки до ключа и модели — отдельное задание без секретов и без кода
+  # репозитория. Оно же публикует причину остановки: права на комментарий в PR
+  # не достаются токену агента.
+  guard:
     # Команда от доверенного участника, не от бота. Комментарий к PR из fork от
     # постороннего отсекает author_association, ревью-комментарии к PR из fork
     # не обрабатываются вовсе. Ветку PR для команды в общем обсуждении
@@ -37,21 +40,15 @@ jobs:
       (github.event_name != 'pull_request_review_comment' ||
         github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    # Установка инструментов и mise run check на свежем раннере занимают
-    # несколько минут, 15 не хватало. Реализация спецификации из двух тикетов
-    # занимает ~25 минут и в 30 не уложилась (#30); 45 — запас без лишнего
-    # бюджета на зациклившегося агента.
-    timeout-minutes: 45
-    # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
-    # opencode-agent, который action получает через OIDC. Токен воркфлоу
-    # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
-    # actions: read и pull-requests: read — для шагов проверки до вызова модели.
+    timeout-minutes: 5
+    # actions: read — подсчёт прогонов; комментарий о причине остановки в PR
+    # требует pull-requests: write, в issue — issues: write
     permissions:
       actions: read
-      contents: read
-      id-token: write
       issues: write
-      pull-requests: read
+      pull-requests: write
+    outputs:
+      allowed: ${{ steps.budget.outputs.allowed }}
     env:
       NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -135,8 +132,24 @@ jobs:
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           fi
 
+  opencode:
+    needs: guard
+    if: needs.guard.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    # Установка инструментов и mise run check на свежем раннере занимают
+    # несколько минут, 15 не хватало. Реализация спецификации из двух тикетов
+    # занимает ~25 минут и в 30 не уложилась (#30); 45 — запас без лишнего
+    # бюджета на зациклившегося агента.
+    timeout-minutes: 45
+    # Стандартный режим: комментарии и коммиты агент делает токеном GitHub App
+    # opencode-agent, который action получает через OIDC. Токен воркфлоу
+    # агенту нужен для gh: скиллы to-spec и to-tickets публикуют issues.
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.budget.outputs.allowed == 'true'
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -144,10 +157,8 @@ jobs:
       # Инструменты проекта для mise run check, как в check.yml: mise install
       # ставит инструменты, npm-зависимости и браузер Playwright
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        if: steps.budget.outputs.allowed == 'true'
 
       - name: Системные зависимости браузера для e2e
-        if: steps.budget.outputs.allowed == 'true'
         run: npm exec -w frontend -- playwright install-deps chromium
 
       # Скиллы Мэтта Покока из первого проекта — та же версия, что у
@@ -155,7 +166,6 @@ jobs:
       # скиллы проекта в .agents/skills; берём только опубликованные в плагине
       # и прячем их от git, чтобы агент не закоммитил их.
       - name: Установить скиллы
-        if: steps.budget.outputs.allowed == 'true'
         shell: bash
         env:
           SRC: ${{ runner.temp }}/mattpocock-skills
@@ -171,7 +181,6 @@ jobs:
 
       # Имя шага «Агент» использует подсчёт бюджета запусков
       - name: Агент
-        if: steps.budget.outputs.allowed == 'true'
         uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
         env:
           # Ключ OpenCode Zen (курсовой ключ Хекслета)
