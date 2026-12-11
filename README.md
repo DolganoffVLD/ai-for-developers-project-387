@@ -367,9 +367,12 @@ Chromium — без агентов и моделей. Проверяется р�
 merge-коммит.
 
 - **Артефакт** — `browser-check-<head SHA>` во вкладке прогона: `result.md` с
-  результатом, номером PR, head SHA и ссылкой на прогон и HTML-отчёт
-  Playwright. Итог и SHA видны и в summary прогона. Артефакт выгружается и при
-  падении тестов, хранится 30 дней.
+  результатом, номером PR, head SHA и ссылкой на прогон, HTML-отчёт
+  Playwright и `test-results` с `trace.zip` и скриншотом каждого теста — в
+  CI они пишутся и для успешных тестов (trace открывается в
+  [trace.playwright.dev](https://trace.playwright.dev)). Итог и SHA видны и в
+  summary прогона. Артефакт выгружается и при падении тестов, хранится 30
+  дней.
 - **Решение о мерже** — SHA в имени артефакта и в `result.md` должен совпадать
   с текущим head PR (`gh pr view <N> --json headRefOid`).
 - **Запуск** — `pull_request` с `types: [opened, synchronize, reopened,

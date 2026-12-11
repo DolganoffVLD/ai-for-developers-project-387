@@ -63,6 +63,10 @@ jobs:
           if [ -d frontend/playwright-report ]; then
             cp -R frontend/playwright-report browser-check/
           fi
+          # trace.zip и скриншот каждого теста
+          if [ -d frontend/test-results ]; then
+            cp -R frontend/test-results browser-check/
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

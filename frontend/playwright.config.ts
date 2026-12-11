@@ -12,7 +12,10 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://localhost:${port}`,
-    trace: "on-first-retry",
+    // В CI trace и скриншот пишутся для каждого теста: артефакт браузерной
+    // проверки показывает и успешный прогон, а не только падения
+    trace: process.env.CI ? "on" : "on-first-retry",
+    screenshot: process.env.CI ? "on" : "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // Сервер — собранный бинарник с встроенным SPA, как в продакшене (mise run build).
