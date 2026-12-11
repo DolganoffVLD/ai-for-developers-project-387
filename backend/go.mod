@@ -1,6 +1,6 @@
 module github.com/DolganoffVLD/ai-for-developers-project-387/backend
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/getkin/kin-openapi v0.153.0
