@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/DolganoffVLD/ai-for-developers-project-387/compare/v0.2.0...v0.3.0) (2026-12-11)
+
+
+### Новое
+
+* **booking:** добавить комментарий гостя для владельца ([#32](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/32)) ([161732b](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/161732b361f1aec94a6a182aea7cee42a561d15f))
+
+
+### Исправления
+
+* **agent:** вынести проверки до модели в отдельное задание guard ([#50](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/50)) ([0547985](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/05479852ebbc46b4f6b0100193e72d84ff0dab30)), closes [#43](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/43)
+* **agent:** оставлять агента в Actions на ветке action ([#7](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/7)) ([1527a03](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/1527a039a8ee5750929186f4838cf01906db9923)), closes [#6](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/6)
+* **deps:** обновить Go до 1.27.5 из-за уязвимостей стандартной библиотеки ([#48](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/48)) ([20cadd6](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/20cadd670ce13a8f95727695c234e2f2fd4cbd24)), closes [#47](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/47)
+* **review:** запускать авторевью через OpenCode CLI на PR агента ([#34](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/34)) ([4b3f9de](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/4b3f9ded1a48ff0c1996b8fbe4a02d766a5a8a7e))
+* **seo:** добавить meta description на страницу приложения ([#40](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/40)) ([a2a4c64](https://github.com/DolganoffVLD/ai-for-developers-project-387/commit/a2a4c64b3eb7804c30b86be03a8473d745c28442)), closes [#38](https://github.com/DolganoffVLD/ai-for-developers-project-387/issues/38)
+
 ## [0.2.0](https://github.com/DolganoffVLD/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-03)
 
 
