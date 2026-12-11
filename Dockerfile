@@ -9,7 +9,7 @@ RUN npm ci --workspace frontend --include-workspace-root=false
 COPY frontend/ frontend/
 RUN npm run build --workspace frontend
 
-FROM golang:1.27.4 AS backend
+FROM golang:1.27.5 AS backend
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
