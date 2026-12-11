@@ -80,7 +80,6 @@ jobs:
               "**Авторевью не запущено** (\`limit_exhausted\`): исчерпан предел запусков модели на этот PR — $used из $MAX_RUNS." \
               "Head SHA: \`$HEAD_SHA\`. Модель не вызывалась. [Логи прогона]($RUN_URL)" \
               "Предел задаёт переменная репозитория \`AUTOREVIEW_MAX_RUNS\`; решение о дальнейшей проверке — за человеком.")"
-            echo "reason=limit_exhausted" >> "$GITHUB_OUTPUT"
             echo "allowed=false" >> "$GITHUB_OUTPUT"
           else
             echo "Авторевью $((used + 1)) из $MAX_RUNS для $HEAD_SHA"

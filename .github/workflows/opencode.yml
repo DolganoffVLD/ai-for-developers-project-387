@@ -129,7 +129,6 @@ jobs:
               "**Агент не запущен** (\`limit_exhausted\`): исчерпан предел запусков модели на #$NUMBER — $used из $MAX_RUNS." \
               "Head SHA: \`$HEAD_SHA\`. Модель не вызывалась. [Логи прогона]($RUN_URL)" \
               "Предел задаёт переменная репозитория \`AGENT_MAX_RUNS\`; решение о дальнейшей работе — за человеком.")"
-            echo "reason=limit_exhausted" >> "$GITHUB_OUTPUT"
             echo "allowed=false" >> "$GITHUB_OUTPUT"
           else
             echo "Запуск агента $((used + 1)) из $MAX_RUNS на #$NUMBER, head $HEAD_SHA"
