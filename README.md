@@ -377,8 +377,7 @@ merge-коммит.
   с текущим head PR (`gh pr view <N> --json headRefOid`).
 - **Запуск** — `pull_request` с `types: [opened, synchronize, reopened,
   ready_for_review]`, тайм-аут 20 минут, новый коммит отменяет проверку
-  устаревшего head. На ветке release-PR проверку запускает release-please
-  через `workflow_dispatch`. Права — `contents: read`.
+  устаревшего head. Права — `contents: read`.
 
 ## Защита main
 
@@ -394,9 +393,13 @@ merge-коммит.
   актуальной относительно `main`: проверки проходят на том коде, который
   будет смержен.
 - **Без обхода** — исключений нет, в том числе для владельца.
-- **Release-PR** — release-please открывает его токеном воркфлоу, на который
-  GitHub не запускает воркфлоу, поэтому release-please сам запускает
-  `check.yml` и `browser-check.yml` на ветке release-PR.
+- **Release-PR** — release-please открывает его и пушит в его ветку от
+  fine-grained PAT владельца (секрет `RELEASE_PLEASE_TOKEN`: Contents, Issues,
+  Pull requests — write, только этот репозиторий). События от токена воркфлоу
+  не запускают другие воркфлоу, а от PAT — запускают, поэтому `check` и
+  `browser` приходят на release-PR так же, как на любой PR. Срок PAT —
+  не больше года; после истечения release-please падает, и токен надо
+  перевыпустить.
 
 Авторевью (`review`) и тесты Хекслета (`build`) не обязательны: авторевью
 штатно останавливается по пределу запусков, а решение о мерже по нему
@@ -506,10 +509,10 @@ Git-хуки ставятся при `mise install`: перед коммитом
 
 Релизы готовит [release-please](https://github.com/googleapis/release-please):
 после каждого слияния в `main` он открывает или обновляет release-PR с
-`CHANGELOG.md` по коммитам `feat`, `fix`, `perf` и `revert` и запускает на нём
-обязательные проверки `check` и `browser`. Слияние release-PR создаёт тег
-`vX.Y.Z` и GitHub Release; версии начинаются с 0.1.0. Настройки — в
-`release-please-config.json`.
+`CHANGELOG.md` по коммитам `feat`, `fix`, `perf` и `revert`; на нём проходят
+обязательные проверки `check` и `browser` (см. «Защита main»). Слияние
+release-PR создаёт тег `vX.Y.Z` и GitHub Release; версии начинаются с 0.1.0.
+Настройки — в `release-please-config.json`.
 
 ---
 
